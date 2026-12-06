@@ -36,6 +36,14 @@ public partial class UserSettings : ObservableObject
     [ObservableProperty]
     public partial bool Paused { get; set; }
 
+    /// <summary>
+    /// Let Home Assistant control the app (an ESPHome device on the local network). Off by default: while off, the
+    /// app listens on no port and advertises nothing. The encryption key and device id are not settings; see
+    /// <c>HomeAssistantPairing</c>.
+    /// </summary>
+    [ObservableProperty]
+    public partial bool HomeAssistant { get; set; }
+
     /// <summary>The setups, in priority order (top wins at startup when several hubs are connected).</summary>
     public List<Setup> Setups { get; set; } = new();
 
@@ -56,6 +64,15 @@ public partial class UserSettings : ObservableObject
     public int? SettingsWindowHeight { get; set; }
 
     [JsonIgnore] public Setup? DefaultSetup => Setups.FirstOrDefault(s => s.IsDefault);
+
+    /// <summary>
+    /// True when some setup switches on its hubs. Without one, automatic switching has nothing to do, so the
+    /// Auto-switch and Pause controls are hidden and a saved pause isn't shown.
+    /// </summary>
+    [JsonIgnore] public bool HasHubSetups => Setups.Any(s => s.UsesHubs);
+
+    /// <summary>Paused, and there is automatic switching to pause: what the tray icon and texts show.</summary>
+    [JsonIgnore] public bool ShowsPaused => Paused && HasHubSetups;
 
 
     [JsonIgnore] private bool _initializing = true;

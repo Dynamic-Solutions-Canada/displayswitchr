@@ -138,7 +138,10 @@ public sealed partial class SettingsWindow : Window
         });
     }
 
-    /// <summary>"Add setup": a new setup (the default one when it is the first), saved and shown.</summary>
+    /// <summary>
+    /// "Add setup": a new setup, saved and shown. The first one is the default; any other starts as pick-only, which is
+    /// what a setup with no hub is, until the user adds a hub to it.
+    /// </summary>
     private void OnActionInvoked(string tag)
     {
         if (tag != AddTag)
@@ -146,10 +149,11 @@ public sealed partial class SettingsWindow : Window
             return;
         }
 
-        var setup = new Setup { Name = UiText.Get("New setup"), Glyph = Glyphs.Monitor };
+        var setup = new Setup { Name = UiText.Get("New setup"), Glyph = Glyphs.Monitor, ManualOnly = true };
         if (SettingsManager.Current.Setups.Count == 0)
         {
             setup.IsDefault = true;
+            setup.ManualOnly = false;
         }
 
         SettingsManager.Current.Setups.Add(setup);

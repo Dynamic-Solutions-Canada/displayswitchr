@@ -1,6 +1,7 @@
 using HubDisplaySwitch.Classes;
 using HubDisplaySwitch.Classes.Settings;
 using HubDisplaySwitch.Services;
+using HubDisplaySwitch.Services.HomeAssistant;
 using HubDisplaySwitch.Windows;
 using Microsoft.UI.Xaml;
 using WinUIAppKit;
@@ -34,6 +35,10 @@ public sealed partial class MainWindow : Window
     public static StartupRegistration Startup { get; } = new("HubDisplaySwitchStartup", "DisplaySwitchr");
 
     public static SwitchEngine Engine { get; private set; } = null!;
+
+    /// <summary>Home Assistant control (Settings, off by default).</summary>
+    public static HomeAssistantBridge HomeAssistant { get; private set; } = null!;
+
     public static MainWindow Instance { get; private set; } = null!;
 
     private readonly HostWindow _host;
@@ -73,6 +78,7 @@ public sealed partial class MainWindow : Window
         RegisterApplicationRestart("--silent", 0);
 
         Engine = new SwitchEngine(DispatcherQueue);
+        HomeAssistant = new HomeAssistantBridge(DispatcherQueue, Engine);
         _osd = new OsdWindow();   // its OsdController registers it with HostWindow.CloseOnExit
         _switcher = new SwitcherWindow();
         Engine.Popup += (title, subtitle, state) => _osd.Present(title, subtitle, state);
@@ -96,6 +102,7 @@ public sealed partial class MainWindow : Window
         // Exit steps run in this order when the user picks Exit (HostWindow.Exit), and when Windows signs out,
         // shuts down or closes the app for an update.
         _host.AddExitStep("save settings", SettingsManager.SaveSettings);
+        _host.AddExitStep("stop the Home Assistant connection", HomeAssistant.Dispose);
         _host.AddExitStep("stop the switch engine", Engine.Dispose);
         _host.AddExitStep("remove the tray icon", _tray.Dispose);
 
@@ -109,6 +116,7 @@ public sealed partial class MainWindow : Window
         Logger.Info("Started v{Version}, {Count} setup(s), packaged={Packaged}",
             AppEnvironment.Version, SettingsManager.Current.Setups.Count, AppEnvironment.IsPackaged);
         Engine.Start();
+        HomeAssistant.Sync();   // after the engine, so Home Assistant first sees the setup the app started on
 
         // The icon is added on its first Update, and Explorer keeps that first tooltip as the icon's
         // screen-reader name, so it is added only once the engine knows the active setup (kit gotcha).
@@ -129,14 +137,14 @@ public sealed partial class MainWindow : Window
     // ── Tray icon ───────────────────────────────────────────────────────
     public void UpdateTrayIcon()
     {
-        var png = TrayIconRenderer.Render(SettingsManager.Current.Paused, TrayIcon.TaskbarIsDark(), TrayIcon.IconPixelSize);
+        var png = TrayIconRenderer.Render(SettingsManager.Current.ShowsPaused, TrayIcon.TaskbarIsDark(), TrayIcon.IconPixelSize);
         _tray.Update(png, TrayTooltip());
     }
 
     private static string TrayTooltip()
     {
         string setup = Engine.Active?.Name ?? UiText.Get("no setup");
-        return "DisplaySwitchr – " + (SettingsManager.Current.Paused ? UiText.Format("{{setup}} (paused)", ("setup", setup)) : setup);
+        return "DisplaySwitchr – " + (SettingsManager.Current.ShowsPaused ? UiText.Format("{{setup}} (paused)", ("setup", setup)) : setup);
     }
 
     private void ShowContextMenu(int x, int y)
@@ -148,9 +156,15 @@ public sealed partial class MainWindow : Window
             menu.Add(setup.Name, () => Engine.Apply(setup, SwitchReason.Manual), isChecked: Engine.Active?.Id == setup.Id);
         }
 
-        menu.AddSeparator()
-            .Add(UiText.Get(s.Paused ? "Resume auto-switching" : "Pause auto-switching"), () => Engine.SetPaused(!SettingsManager.Current.Paused))
-            .Add(UiText.Get("kit.settings.title"), SettingsWindow.ShowInstance)
+        menu.AddSeparator();
+
+        // Pausing only means something while a setup switches on its hubs.
+        if (s.HasHubSetups)
+        {
+            menu.Add(UiText.Get(s.Paused ? "Resume auto-switching" : "Pause auto-switching"), () => Engine.SetPaused(!SettingsManager.Current.Paused));
+        }
+
+        menu.Add(UiText.Get("kit.settings.title"), SettingsWindow.ShowInstance)
             .Add(UiText.Get("kit.about.open-logs-folder"), AppLogging.OpenLogsFolder)
             .AddSeparator()
             .Add(UiText.Get("Exit"), ExitApp)

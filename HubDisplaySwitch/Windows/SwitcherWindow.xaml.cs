@@ -54,8 +54,10 @@ public sealed partial class SwitcherWindow : Window
         var engine = MainWindow.Engine;
         var s = SettingsManager.Current;
 
+        // Auto-switch only means something while a setup switches on its hubs.
         _updatingToggle = true;
         AutoSwitch.IsOn = !s.Paused;
+        AutoSwitch.Visibility = s.HasHubSetups ? Visibility.Visible : Visibility.Collapsed;
         _updatingToggle = false;
 
         TilesPanel.Children.Clear();
@@ -73,7 +75,7 @@ public sealed partial class SwitcherWindow : Window
 
         StatusText.Text = engine == null ? ""
             : engine.IsSwitching ? UiText.Format("Switching to {{setup}}…", ("setup", engine.Active?.Name))
-            : s.Paused ? UiText.Get("Auto-switching is paused")
+            : s.ShowsPaused ? UiText.Get("Auto-switching is paused")
             : engine.Active != null ? UiText.Format("Using {{setup}}", ("setup", engine.Active.Name)) : "";
 
         // Wording or setups changed while it's open (e.g. language switch): re-fit the height.
@@ -122,7 +124,7 @@ public sealed partial class SwitcherWindow : Window
         string badge = active ? UiText.Get("Active")
                      : setup.IsDefault ? UiText.Get("Default")
                      : engine != null && engine.IsHubConnected(setup) ? UiText.Get("Hub connected")
-                     : setup.Hubs.Count > 0 ? UiText.Get("Hub not connected") : "";
+                     : setup.UsesHubs ? UiText.Get("Hub not connected") : "";
         var badgeText = new TextBlock
         {
             Text = badge,

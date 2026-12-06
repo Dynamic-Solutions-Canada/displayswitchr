@@ -1,0 +1,75 @@
+<!doctype html>
+<!--
+  The README's Home Assistant feature image (docs/images/home-assistant-feature.png), 1366 x 768 like a Store
+  screenshot, drawn at 2x. Styled after the Store hero (store-assets/microsoft/screenshots/en-US/00-hero-dark.png):
+  the same brand colours and Noto Sans. Render with render.sh beside this file.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  @font-face { font-family: "Noto Sans"; font-weight: 400; src: url("fonts/NotoSans-Regular.ttf"); }
+  @font-face { font-family: "Noto Sans"; font-weight: 700; src: url("fonts/NotoSans-Bold.ttf"); }
+
+  html, body { margin: 0; width: 1366px; height: 768px; overflow: hidden; }
+  body {
+    font-family: "Noto Sans", sans-serif;
+    color: #f5f5f4;
+    background:
+      radial-gradient(520px 420px at 78% 22%, rgba(234, 88, 12, 0.28), transparent 70%),
+      radial-gradient(600px 480px at 70% 95%, rgba(37, 99, 235, 0.22), transparent 70%),
+      #0f0f10;
+    display: flex;
+  }
+
+  .panel {
+    width: 600px;
+    box-sizing: border-box;
+    padding: 78px 64px 0 72px;
+    background: linear-gradient(160deg, #6b2a12 0%, #3b2016 55%, #22191a 100%);
+  }
+  .brand { display: flex; align-items: center; gap: 18px; font-size: 28px; font-weight: 700; }
+  .brand img { width: 52px; height: 52px; }
+  .bar { width: 120px; height: 9px; border-radius: 5px; margin: 48px 0 40px; background: linear-gradient(90deg, #ea580c, #fdba74); }
+  h1 { margin: 0; font-size: 48px; line-height: 1.16; font-weight: 700; letter-spacing: -0.3px; }
+  .lead { margin: 26px 0 0; font-size: 23px; line-height: 1.45; color: #e7e5e4; }
+  .note {
+    display: inline-block;
+    margin-top: 34px;
+    padding: 10px 18px;
+    border-radius: 999px;
+    border: 1px solid rgba(253, 186, 116, 0.55);
+    background: rgba(0, 0, 0, 0.22);
+    font-size: 18px;
+    white-space: nowrap;
+    color: #fed7aa;
+  }
+
+  .phones { flex: 1; display: flex; align-items: center; justify-content: center; gap: 44px; }
+  .phone {
+    width: 280px;
+    padding: 10px;
+    border-radius: 40px;
+    background: #1c1c1e;
+    border: 1px solid #3a3a3c;
+    box-shadow: 0 30px 70px rgba(0, 0, 0, 0.6);
+  }
+  .phone img { display: block; width: 100%; border-radius: 31px; }
+  .phone.first { transform: translateY(-22px); }
+  .phone.second { transform: translateY(22px); }
+</style>
+</head>
+<body>
+  <div class="panel">
+    <div class="brand"><img src="icon-256.png" alt="">DisplaySwitchr</div>
+    <div class="bar"></div>
+    <h1>Switch screens from Home Assistant</h1>
+    <p class="lead">Pick a setup from your phone, or let an automation switch to the TV when you turn it on.</p>
+    <div class="note">Optional · Requires Home Assistant</div>
+  </div>
+  <div class="phones">
+    <div class="phone first"><img src="home-assistant-dashboard.png" alt=""></div>
+    <div class="phone second"><img src="home-assistant-device.png" alt=""></div>
+  </div>
+</body>
+</html>

@@ -12,7 +12,8 @@ public enum OsdState { Working, Done, Error }
 public static class SwitchReason
 {
     public const string Manual = "Switched manually", AppStarted = "App started", HubConnected = "Hub connected",
-                        HubDisconnected = "Hub disconnected", PreviousSetup = "Hub disconnected · previous setup";
+                        HubDisconnected = "Hub disconnected", PreviousSetup = "Hub disconnected · previous setup",
+                        HomeAssistant = "Switched from Home Assistant";
 }
 
 /// <summary>
@@ -88,7 +89,7 @@ public sealed class SwitchEngine : IDisposable
         try { devices = UsbDevices.List(); }
         catch (Exception ex) { Logger.Error(ex, "USB query failed"); return; }
 
-        var hubSetups = Settings.Setups.Where(s => !s.IsDefault && s.Hubs.Count > 0).ToList();
+        var hubSetups = Settings.Setups.Where(s => s.UsesHubs).ToList();
         string? newlyConnected = null;
         for (int i = 0; i < hubSetups.Count; i++)
         {
@@ -116,7 +117,14 @@ public sealed class SwitchEngine : IDisposable
             _desiredId = desired?.Id;
             Logger.Info("Start: hubs connected for [{Hubs}]; setup = {Setup}",
                 string.Join(", ", hubSetups.Where(IsHubConnected).Select(s => s.Name)), desired?.Name ?? "(none)");
-            if (desired != null && Settings.ApplyOnStart && !Settings.Paused && !IsAlreadyApplied(desired))
+            if (hubSetups.Count == 0)
+            {
+                // Nothing switches automatically, so the screens stay as they are: only work out which setup they
+                // already match, so the flyout and Home Assistant show it.
+                Active = Settings.Setups.FirstOrDefault(IsAlreadyApplied);
+                Logger.Info("Start: no setup uses a hub; leaving the screens as they are (matches {Setup})", Active?.Name ?? "no setup");
+            }
+            else if (desired != null && Settings.ApplyOnStart && !Settings.Paused && !IsAlreadyApplied(desired))
             {
                 Apply(desired, SwitchReason.AppStarted);
             }
@@ -215,7 +223,7 @@ public sealed class SwitchEngine : IDisposable
         try
         {
             var devices = UsbDevices.List();
-            var hubSetups = Settings.Setups.Where(s => !s.IsDefault && s.Hubs.Count > 0).ToList();
+            var hubSetups = Settings.Setups.Where(s => s.UsesHubs).ToList();
             for (int i = 0; i < hubSetups.Count; i++)
             {
                 if (hubSetups[i].Hubs.Any(h => UsbDevices.IsPresent(devices, h.DeviceId, h.ExactPort)))

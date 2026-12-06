@@ -7,6 +7,7 @@ using HubDisplaySwitch.Classes.Settings;
 using HubDisplaySwitch.Models;
 using HubDisplaySwitch.Policy.Tests;
 using HubDisplaySwitch.Services;
+using HubDisplaySwitch.Services.HomeAssistant;
 using Microsoft.UI.Dispatching;
 
 // Device ids. A PnP id is "USB\VID_xxxx&PID_xxxx\<port path>"; the first two parts identify the model.
@@ -22,6 +23,7 @@ var scenarios = new List<(string Name, Action Body)>
     ("at startup, the setup higher in the list wins when several hubs are connected", StartupListOrderWins),
     ("nothing switches at startup when the setup is already in place", StartupAlreadyApplied),
     ("with switching on start off, the app starts without switching", StartupApplyOff),
+    ("with no setup using a hub, the app starts without switching and shows the setup already in place", StartupWithoutHubSetups),
 
     // Hubs connecting and disconnecting
     ("connecting a hub switches to its setup", HubConnectSwitches),
@@ -31,6 +33,8 @@ var scenarios = new List<(string Name, Action Body)>
     ("a hub matches its model on any port", HubMatchesAnyPort),
     ("a hub set to its exact port matches only that port", HubMatchesExactPort),
     ("a default setup's hubs never trigger it", DefaultSetupHubsIgnored),
+    ("a pick-only setup's hubs never trigger it, but picking it switches", PickOnlySetupHubsIgnored),
+    ("making the active hub setup pick-only while its hub is connected doesn't switch", HubSetupMadePickOnlyWhileActive),
     ("a failed USB query changes nothing", UsbQueryFails),
 
     // Manual switches, pausing, editing
@@ -46,6 +50,11 @@ var scenarios = new List<(string Name, Action Body)>
     ("HDMI audio that appears after the display is still made the default", LateAudioIsSet),
     ("a TV that drops back to 60 Hz is corrected afterwards", RefreshRestoredInBackground),
     ("with the popup turned off, switching shows nothing", PopupOff),
+
+    // Home Assistant's "Setup" select
+    ("Home Assistant lists the setups in order, each mapped back to its setup", HomeAssistantOptionsInOrder),
+    ("repeated and blank setup names get distinct options in Home Assistant", HomeAssistantOptionsDistinct),
+    ("Home Assistant re-reads its list only when the names or their order change", HomeAssistantRelistOnlyOnListChange),
 };
 
 foreach (var (name, body) in scenarios)
@@ -73,6 +82,49 @@ foreach (var (name, body) in scenarios)
 
 Console.WriteLine($"All {scenarios.Count} scenarios passed.");
 return 0;
+
+// ── Scenarios: Home Assistant's "Setup" select ──────────────────────────
+
+void HomeAssistantOptionsInOrder()
+{
+    var desk = new Setup { Name = "Desk" };
+    var tv = new Setup { Name = " TV " };
+    var options = SetupOptions.From([desk, tv]);
+
+    Check(options.Options.SequenceEqual(["Desk", "TV"]), "the options are the names, trimmed, in list order");
+    Check(options.SetupIdFor("TV") == tv.Id, "an option maps back to its setup");
+    Check(options.OptionFor(desk.Id) == "Desk", "a setup maps to its option");
+    Check(options.SetupIdFor("Bedroom") == null, "an option that is no longer listed maps to nothing");
+    Check(options.OptionFor(null) == null && options.OptionFor("gone") == null, "no active setup, or one not listed, has no option");
+}
+
+void HomeAssistantOptionsDistinct()
+{
+    var first = new Setup { Name = "TV" };
+    var second = new Setup { Name = "TV" };
+    var third = new Setup { Name = "TV" };
+    var blank = new Setup { Name = "  " };
+    var options = SetupOptions.From([first, second, third, blank]);
+
+    Check(options.Options.SequenceEqual(["TV", "TV (2)", "TV (3)", "Setup"]), "repeats are numbered and a blank name shows as Setup: " + string.Join(", ", options.Options));
+    Check(options.SetupIdFor("TV (2)") == second.Id && options.SetupIdFor("TV (3)") == third.Id, "each numbered option maps to its own setup");
+}
+
+void HomeAssistantRelistOnlyOnListChange()
+{
+    var desk = new Setup { Name = "Desk" };
+    var tv = new Setup { Name = "TV" };
+    var listed = SetupOptions.From([desk, tv]);
+
+    var readded = new Setup { Name = "TV" };
+    var sameNames = SetupOptions.From([desk, readded]);
+    Check(sameNames.SameListAs(listed), "a setup deleted and re-added under the same name needs no re-read");
+    Check(sameNames.SetupIdFor("TV") == readded.Id, "but the option now maps to the new setup");
+
+    Check(!SetupOptions.From([tv, desk]).SameListAs(listed), "a new order needs a re-read");
+    Check(!SetupOptions.From([desk, new Setup { Name = "Couch" }]).SameListAs(listed), "a rename needs a re-read");
+    Check(!SetupOptions.From([desk]).SameListAs(listed), "a deleted setup needs a re-read");
+}
 
 // ── Scenarios: startup ──────────────────────────────────────────────────
 
@@ -117,6 +169,29 @@ void StartupAlreadyApplied()
     Check(world.Engine.Active?.Name == "Desk", "Desk is recorded as the active setup");
     Check(DisplayConfig.Calls.Count == 0, "the layout was left alone");
     Check(world.Popups.Count == 0, "no popup was shown");
+}
+
+void StartupWithoutHubSetups()
+{
+    // The screens are already showing the TV layout (left there by the last session), and nothing uses a hub.
+    var world = new World();
+    foreach (var setup in SettingsManager.Current.Setups.Where(x => !x.IsDefault))
+    {
+        setup.ManualOnly = true;
+    }
+
+    var tv = World.Screen("LG TV");
+    tv.Active = true;
+    tv.Hz = 120;
+    DisplayConfig.PrimaryId = tv.Id;
+    AudioDevices.Defaults[AudioFlow.Output] = "tv-audio";
+
+    world.Engine.Start();
+    world.RunSequence();
+
+    Check(DisplayConfig.Calls.Count == 0, "the layout was left alone");
+    Check(world.Popups.Count == 0, "no popup was shown");
+    Check(world.Engine.Active?.Name == "Couch", "the setup already in place (Couch) is recorded as active");
 }
 
 void StartupApplyOff()
@@ -203,6 +278,38 @@ void DefaultSetupHubsIgnored()
 
     Check(world.Engine.Active?.Name == "Couch", "plugging in the default setup's hub doesn't switch to it");
     Check(!world.Engine.IsHubConnected(world.Setup("Desk")), "the default setup is never seen as hub-connected");
+}
+
+void PickOnlySetupHubsIgnored()
+{
+    var world = World.StartedOnDesk();
+    world.Setup("Couch").ManualOnly = true;
+    world.Engine.SettingsChanged();
+    world.Plug(CouchHub);
+
+    Check(world.Engine.Active?.Name == "Desk", "plugging in a pick-only setup's hub doesn't switch to it");
+    Check(!world.Engine.IsHubConnected(world.Setup("Couch")), "a pick-only setup is never seen as hub-connected");
+
+    world.Engine.Apply(world.Setup("Couch"), SwitchReason.HomeAssistant);
+    world.RunSequence();
+    Check(world.Engine.Active?.Name == "Couch", "picking it still switches to it");
+}
+
+void HubSetupMadePickOnlyWhileActive()
+{
+    var world = World.StartedOnDesk();
+    world.Plug(CouchHub);
+    world.RunSequence();
+    Check(world.Engine.Active?.Name == "Couch", "the couch hub switched to Couch");
+    int layouts = DisplayConfig.Calls.Count;
+
+    world.Setup("Couch").ManualOnly = true;
+    world.Engine.SettingsChanged();
+    world.RunSequence();
+
+    Check(world.Engine.Active?.Name == "Couch", "Couch stays active");
+    Check(DisplayConfig.Calls.Count == layouts, "nothing switched");
+    Check(!world.Engine.IsHubConnected(world.Setup("Couch")), "Couch is no longer seen as hub-connected");
 }
 
 void UsbQueryFails()

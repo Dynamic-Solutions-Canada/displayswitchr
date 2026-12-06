@@ -15,6 +15,7 @@ var scenarios = new List<(string Name, Action<string> Body)>
     ("a saved false for a setting that defaults to true stays false", FalseStaysFalse),
     ("zero setups is a valid saved state, not an unreadable file", ZeroSetups),
     ("the two-state file becomes a default Desk setup and a hub-triggered TV setup", TwoStateFile),
+    ("a setup with no hub that isn't the default becomes pick-only (version 2)", HublessSetupsBecomePickOnly),
     ("a file that isn't JSON is kept as .bad and defaults are written", NotJson),
     ("a JSON file of another shape is kept as .bad", OtherShape),
     ("a current file loads without a backup", CurrentVersion),
@@ -96,6 +97,31 @@ void CurrentShapeUnversioned(string path)
 
     var saved = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
     Check(!saved.ContainsKey("Version"), "the old hand-kept Version is gone");
+    Check(FileVersion(path) == SettingsMigrations.Steps.Count, "the file carries the current schema version");
+}
+
+void HublessSetupsBecomePickOnly(string path)
+{
+    // A version 1 file: the default, a hub setup, and two setups only ever used when picked.
+    File.WriteAllText(path, """
+        {
+          "SchemaVersion": 1,
+          "Setups": [
+            { "Id": "desk", "Name": "Desk", "IsDefault": true },
+            { "Id": "tv", "Name": "TV", "Hubs": [ { "DeviceId": "USB\\VID_1A40&PID_0101\\6&1", "Name": "Hub" } ] },
+            { "Id": "movies", "Name": "Movies", "Hubs": [] },
+            { "Id": "bed", "Name": "Bedroom" }
+          ]
+        }
+        """);
+
+    var result = Store(path).Load();
+    var s = result.Settings;
+
+    Check(result.Outcome == SettingsLoadOutcome.Migrated, "the outcome is Migrated");
+    Check(s.Setups.Select(x => x.ManualOnly).SequenceEqual(new[] { false, false, true, true }), "only the setups with no hub that aren't the default become pick-only");
+    Check(s.Setups[1].UsesHubs && !s.Setups[2].UsesHubs && !s.Setups[3].UsesHubs, "only the hub setup switches on its hub");
+    Check(s.HasHubSetups, "the settings still have a hub setup");
     Check(FileVersion(path) == SettingsMigrations.Steps.Count, "the file carries the current schema version");
 }
 

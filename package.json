@@ -8,6 +8,7 @@
     "install:desktop": "external/winui-app-kit/scripts/windows-build --install",
     "package:desktop": "external/winui-app-kit/scripts/windows-build --no-sign",
     "test": "external/winui-app-kit/scripts/run-tests",
+    "test:interop": "tests/HubDisplaySwitch.EspHome.Interop/run-interop.sh",
     "validate": "npm run format:check && npm run check:kit-ref && npm run check:gitignore && npm run check:icons && npm run check:l10n && npm run check:listing && npm run check:notices && npm run check:screenshots && npm run check:hero && npm test",
     "icons": "external/winui-app-kit/scripts/devkit icons",
     "check:icons": "external/winui-app-kit/scripts/devkit icons --check",

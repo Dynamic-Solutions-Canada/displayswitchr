@@ -20,6 +20,8 @@ This repo follows the shared standards at https://github.com/Dynamic-Solutions-C
 | Displays (CCD `SetDisplayConfig`, `ChangeDisplaySettingsEx`) | `Services/DisplayConfig.cs` |
 | USB presence + change events (WMI) | `Services/UsbDevices.cs`; the device record and hub matching in `Services/UsbDevice.cs` |
 | Default audio device (Core Audio + undocumented `IPolicyConfig`) | `Services/AudioDevices.cs` |
+| Home Assistant control: setups, Auto-switch and switching status as ESPHome entities, the key and device id, mDNS | `Services/HomeAssistant/` (`HomeAssistantBridge` owns the domain policy) |
+| ESPHome native API (protocol only, no WinUI or Windows calls, so it is tested on Linux) | `Services/EspHome/` |
 | Settings, schema steps, reset | `ViewModels/UserSettings.cs`, `Classes/Settings/SettingsManager.cs` (kit versioned `JsonSettingsStore`), `Classes/Settings/SettingsMigrations.cs` |
 | Shared plumbing: tray, host, dialogs, single instance, startup, theme, chrome, logging, localization | `external/winui-app-kit` submodule, `ProjectReference` in the csproj |
 | UI P/Invoke | kit `WinUIAppKit.Interop.NativeMethods` (via `using static`; an app-side `NativeMethods` must never redeclare a kit name) |
@@ -30,10 +32,11 @@ This repo follows the shared standards at https://github.com/Dynamic-Solutions-C
 
 ## Behaviour
 
-- **Setup** (`Models/Setup.cs`): trigger hubs, displays (main, mirror, refresh rates) and playback device (and calls). Exactly one setup is the **default** (devices plugged straight into the PC); hubs trigger the others.
-- **Arbitration** (`Services/SwitchEngine.cs`): the most recently connected hub's setup wins; when its hub goes, fall back to the previous still-connected hub's setup, then the default. At startup, setups higher in the list win. Manual switches (flyout, tray menu, "Switch now") stick until the desired setup next changes.
+- **Setup** (`Models/Setup.cs`): trigger hubs, displays (main, mirror, refresh rates) and playback device (and calls). A setup either switches automatically or is **pick-only** (`ManualOnly`: used only when picked in the tray, the flyout or Home Assistant; new setups start this way). Switching automatically means one of its hubs connects, or it is the **default** (devices plugged straight into the PC). At most one setup is the default, and none is allowed: then unplugging every hub leaves the screens as they are.
+- **Arbitration** (`Services/SwitchEngine.cs`): the most recently connected hub's setup wins; when its hub goes, fall back to the previous still-connected hub's setup, then the default. At startup, setups higher in the list win; when no setup uses a hub, the app leaves the screens as they are and only records which setup they already match, and the Auto-switch, Pause and switch-on-start controls are hidden. Manual switches (flyout, tray menu, "Switch now") stick until the desired setup next changes.
 - **Switch sequence:** popup, then the layout (retried for about 60 s while a TV wakes), then *Settle* (refresh rates and audio until stable; TV HDMI audio appears after its display), then the Done popup, then *Background* re-checks (TVs often drop back to 60 Hz).
 - Windows doesn't allow display changes before sign-in; the sign-in screen uses the last layout.
+- **Home Assistant** (Settings, off by default): the PC appears as an ESPHome device with a Setup select, an Auto-switch switch and a Switching sensor. A pick in Home Assistant is a manual switch (also while the PC is locked); setup edits reach it by making it reconnect. Every connection is encrypted with the key the user pastes into Home Assistant; there is no plaintext mode. Entity names are fixed English, never translated, because Home Assistant builds entity ids from them.
 
 ## Conventions and gotchas
 
@@ -57,6 +60,7 @@ Clone with submodules (`git submodule update --init`). Windows commands go throu
 | `npm run install:desktop` | The dev package updates in place and launches | Behaviour; check it in the running app |
 | `npm run package:desktop` | An unsigned Store package builds, with every declared language in one `resources.pri` | Signing; that it runs |
 | `npm test` | Every portable harness under `tests/` passes on Linux: the switching policy and the settings file | Anything needing Windows or real devices |
+| `npm run test:interop` | Home Assistant's own ESPHome client (aioesphomeapi, Docker) works with the app's server | Discovery (mDNS) or anything on Windows; run it after changing `Services/EspHome` |
 | `npm run validate` | The Linux gate: format, gitignore, icon, l10n, listing, notices, screenshot and hero checks, then `npm test` | A Windows compile; also run `verify:desktop` |
 | `npm run format` | Rewrites C# (not `external/`) to the root `.editorconfig`, winui-app-kit's copied unchanged | Behaviour; review the diff |
 
@@ -85,6 +89,7 @@ Use the `release` skill. `<Version>` in `Directory.Build.props` is the only vers
 | What changed | Update |
 | --- | --- |
 | A file, service or window added, moved or removed | The Architecture table above |
+| Home Assistant entities, setup steps or what Home Assistant can do | `docs/home-assistant.md` (its YAML examples and screenshots), Behaviour above |
 | Arbitration, the switch sequence or another rule users can see | Behaviour above, `README.md` Features, the manual checks in `docs/development.md`, the policy tests |
 | A UI pattern, shared style or control | `.agents/guides/ui-conventions.md` |
 | An npm command | The Commands table above, `docs/development.md`, the `desktop` skill, and `.github/workflows/ci.yml` if `validate` or the Windows compile changes |

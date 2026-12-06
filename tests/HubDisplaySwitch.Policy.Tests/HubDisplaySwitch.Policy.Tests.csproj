@@ -11,5 +11,6 @@
     <Compile Include="../../HubDisplaySwitch/Services/SwitchEngine.cs" Link="Linked/SwitchEngine.cs" />
     <Compile Include="../../HubDisplaySwitch/Services/UsbDevice.cs" Link="Linked/UsbDevice.cs" />
     <Compile Include="../../HubDisplaySwitch/Models/Setup.cs" Link="Linked/Setup.cs" />
+    <Compile Include="../../HubDisplaySwitch/Services/HomeAssistant/SetupOptions.cs" Link="Linked/SetupOptions.cs" />
   </ItemGroup>
 </Project>

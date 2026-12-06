@@ -42,9 +42,10 @@ public sealed partial class SetupPage : Page
             GlyphIcon.Glyph = _setup.Glyph;
             GlyphGrid.ItemsSource = Glyphs.SetupChoices;
             NameBox.Text = _setup.Name;
+            AutoSwitch.IsOn = !_setup.ManualOnly;
             DefaultRadio.IsChecked = _setup.IsDefault;
             HubRadio.IsChecked = !_setup.IsDefault;
-            HubSection.Visibility = _setup.IsDefault ? Visibility.Collapsed : Visibility.Visible;
+            ShowSwitching();
             BuildHubs();
             BuildDisplays();
             MirrorSwitch.IsOn = _setup.Mirror;
@@ -113,10 +114,6 @@ public sealed partial class SetupPage : Page
 
         var setups = SettingsManager.Current.Setups;
         setups.Remove(_setup);
-        if (_setup.IsDefault && setups.Count > 0 && !setups.Any(s => s.IsDefault))
-        {
-            setups[0].IsDefault = true;
-        }
 
         SettingsManager.SaveSettings();
         MainWindow.Engine.SettingsChanged();
@@ -124,7 +121,39 @@ public sealed partial class SetupPage : Page
         SettingsWindow.GetCurrent()?.RebuildSetupItems(setups.FirstOrDefault()?.Id);
     }
 
-    // ── Trigger / hubs ───────────────────────────────────────────────────
+    // ── Switching / hubs ─────────────────────────────────────────────────
+
+    /// <summary>
+    /// "Switch to this setup automatically". Off makes the setup pick-only (tray, flyout, Home Assistant) and stops it
+    /// being the default; its hubs are kept, so turning it on again brings them back. On starts with the hub choice.
+    /// </summary>
+    private void AutoSwitch_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_initializing || AutoSwitch.IsOn == !_setup.ManualOnly)
+        {
+            return;
+        }
+
+        _setup.ManualOnly = !AutoSwitch.IsOn;
+        if (_setup.ManualOnly)
+        {
+            _setup.IsDefault = false;
+        }
+
+        _initializing = true;
+        DefaultRadio.IsChecked = _setup.IsDefault;
+        HubRadio.IsChecked = !_setup.IsDefault;
+        _initializing = false;
+
+        ShowSwitching();
+        Save();
+    }
+
+    /// <summary>
+    /// The condition while switching automatically: one of its hubs connects, or it is the default (no hub setup is
+    /// active). Only one setup can be the default; the one that stops being it keeps its hubs when it has any, and
+    /// otherwise stops switching automatically, which is all a setup with no hub could do anyway.
+    /// </summary>
     private void Trigger_Checked(object sender, RoutedEventArgs e)
     {
         if (_initializing)
@@ -133,22 +162,40 @@ public sealed partial class SetupPage : Page
         }
 
         bool isDefault = DefaultRadio.IsChecked == true;
-        HubSection.Visibility = isDefault ? Visibility.Collapsed : Visibility.Visible;
         if (isDefault == _setup.IsDefault)
         {
+            ShowSwitching();
             return;
         }
 
         if (isDefault)
         {
-            foreach (var other in SettingsManager.Current.Setups)
+            foreach (var other in SettingsManager.Current.Setups.Where(s => s.IsDefault && s != _setup))
             {
                 other.IsDefault = false;
+                other.ManualOnly = other.Hubs.Count == 0;
             }
         }
 
         _setup.IsDefault = isDefault;
+        ShowSwitching();
         Save();
+    }
+
+    /// <summary>
+    /// Shows what goes with the switch: the pick-only note while it's off; the two conditions while it's on, with the
+    /// hub list under the hub choice; and a hint while setups use hubs but none is the default, since unplugging a hub
+    /// then leaves the screens as they are.
+    /// </summary>
+    private void ShowSwitching()
+    {
+        bool auto = !_setup.ManualOnly;
+        PickOnlyNote.Visibility = auto ? Visibility.Collapsed : Visibility.Visible;
+        ConditionPanel.Visibility = auto ? Visibility.Visible : Visibility.Collapsed;
+        HubSection.Visibility = auto && !_setup.IsDefault ? Visibility.Visible : Visibility.Collapsed;
+
+        var settings = SettingsManager.Current;
+        NoDefaultHint.Visibility = settings.HasHubSetups && settings.DefaultSetup == null ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void BuildHubs()
@@ -186,6 +233,9 @@ public sealed partial class SetupPage : Page
         {
             HubsPanel.Children.Add(EmptyState.Create(UiText.Get("No hubs yet. Add one from the list, or detect it by unplugging it.")));
         }
+
+        // Adding or removing a hub can start or end hub switching, which the no-default hint follows.
+        ShowSwitching();
     }
 
     /// <summary>A rounded row: icon, stretching content, then trailing controls.</summary>
@@ -258,7 +308,7 @@ public sealed partial class SetupPage : Page
             return;
         }
         // If another setup already uses this hub model, match by exact port so they can be told apart.
-        bool sameModelElsewhere = SettingsManager.Current.Setups.SelectMany(s => s.Hubs)
+        bool sameModelElsewhere = SettingsManager.Current.Setups.Where(s => s.UsesHubs).SelectMany(s => s.Hubs)
             .Any(h => UsbDevices.ModelPrefix(h.DeviceId).Equals(d.ModelPrefix, StringComparison.OrdinalIgnoreCase));
         _setup.Hubs.Add(new HubRef { DeviceId = d.DeviceId, Name = d.Name, ExactPort = sameModelElsewhere });
         Save();

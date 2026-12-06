@@ -34,6 +34,46 @@
                 </StackPanel>
             </Border>
 
+            <TextBlock l10n:Localize.Text="Home Assistant" Style="{StaticResource SectionHeaderStyle}" />
+            <Border Style="{StaticResource CardBorderStyle}">
+                <StackPanel Spacing="12">
+                    <StackPanel Spacing="4">
+                        <ToggleSwitch x:Name="HomeAssistantSwitch" l10n:Localize.Header="Let Home Assistant switch setups" Toggled="HomeAssistant_Toggled"
+                                      l10n:Localize.OnContent="kit.settings.on" l10n:Localize.OffContent="kit.settings.off" />
+                        <TextBlock l10n:Localize.Text="Home Assistant finds this PC on your network as an ESPHome device. Windows must treat your network as private (Settings, Network &amp; internet)."
+                                   Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <StackPanel x:Name="HomeAssistantDetails" Spacing="12" Visibility="Collapsed">
+                        <!-- Shown while a network Home Assistant could use is Public (the firewall rule covers Private and Domain only) -->
+                        <InfoBar x:Name="PublicNetworkBar" Severity="Warning" IsClosable="False" IsOpen="False">
+                            <InfoBar.ActionButton>
+                                <Button l10n:Localize.Content="Open network settings" Click="OpenNetworkSettings_Click" />
+                            </InfoBar.ActionButton>
+                        </InfoBar>
+                        <TextBlock x:Name="HomeAssistantStatusText" TextWrapping="Wrap" />
+                        <StackPanel Spacing="4">
+                            <TextBox x:Name="HomeAssistantKeyBox" l10n:Localize.Header="Encryption key" IsReadOnly="True" FontFamily="Consolas" />
+                            <TextBlock l10n:Localize.Text="When Home Assistant asks for the encryption key, paste this one."
+                                       Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button l10n:Localize.Name="Copy key" Click="CopyKey_Click">
+                                <StackPanel Style="{StaticResource IconLabelStyle}">
+                                    <FontIcon Glyph="&#xE8C8;" Style="{StaticResource ButtonGlyphStyle}" />
+                                    <TextBlock l10n:Localize.Text="Copy key" />
+                                </StackPanel>
+                            </Button>
+                            <Button l10n:Localize.Name="New key" Click="NewKey_Click">
+                                <StackPanel Style="{StaticResource IconLabelStyle}">
+                                    <FontIcon Glyph="&#xE72C;" Style="{StaticResource ButtonGlyphStyle}" />
+                                    <TextBlock l10n:Localize.Text="New key" />
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
             <TextBlock l10n:Localize.Text="Reset" Style="{StaticResource SectionHeaderStyle}" />
             <Border Style="{StaticResource CardBorderStyle}">
                 <kitc:ResetSetting x:Name="ResetRow" />

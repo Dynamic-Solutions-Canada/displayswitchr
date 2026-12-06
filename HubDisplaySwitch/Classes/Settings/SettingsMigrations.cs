@@ -21,7 +21,7 @@ namespace HubDisplaySwitch.Classes.Settings;
 public static class SettingsMigrations
 {
     /// <summary>Every step, in order; the current schema version is the count.</summary>
-    public static IReadOnlyList<Action<JsonObject>> Steps { get; } = [ToVersion1];
+    public static IReadOnlyList<Action<JsonObject>> Steps { get; } = [ToVersion1, ToVersion2];
 
     /// <summary>
     /// 0 to 1: the first versioned schema. Two shapes of unversioned file exist:
@@ -54,6 +54,29 @@ public static class SettingsMigrations
         foreach (var (key, value) in converted)
         {
             root[key] = value?.DeepClone();
+        }
+    }
+
+    /// <summary>
+    /// 1 to 2: setups gained <c>ManualOnly</c> (pick-only: used only when the user picks it). A setup that is neither the default nor has
+    /// a hub was already only ever used when picked, so it is marked as such and its page says so, instead of
+    /// showing an empty hub list. Hub setups and the default are left as they are.
+    /// </summary>
+    public static void ToVersion2(JsonObject root)
+    {
+        if (root["Setups"] is not JsonArray setups)
+        {
+            return;
+        }
+
+        foreach (var setup in setups.OfType<JsonObject>())
+        {
+            bool isDefault = setup["IsDefault"] is JsonValue d && d.TryGetValue<bool>(out var flag) && flag;
+            bool hasHubs = setup["Hubs"] is JsonArray hubs && hubs.Count > 0;
+            if (!isDefault && !hasHubs)
+            {
+                setup["ManualOnly"] = true;
+            }
         }
     }
 

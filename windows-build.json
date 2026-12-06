@@ -18,7 +18,7 @@
     "catalog_dir": "HubDisplaySwitch/Localization/Catalogs",
     "english_keys": true,
     "extra_key_patterns": [
-      "\\b(?:Manual|AppStarted|HubConnected|HubDisconnected|PreviousSetup)\\s*=\\s*\"([^\"]+)\"",
+      "\\b(?:Manual|AppStarted|HubConnected|HubDisconnected|PreviousSetup|HomeAssistant)\\s*=\\s*\"([^\"]+)\"",
       "DescriptionKey\\s*=\\s*\"([^\"]+)\""
     ]
   },

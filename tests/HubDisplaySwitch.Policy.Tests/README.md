@@ -1,12 +1,13 @@
 # Switching policy harness
 
-Checks the switching rules in `SwitchEngine` (see "Behaviour" in [AGENTS.md](../../AGENTS.md)). It links the production engine, the `Setup` model and the hub-matching rules in `UsbDevice.cs`, and replaces the WinUI dispatcher, WMI, the display and audio APIs, settings, interface text and NLog with the stand-ins in `Fakes.cs`. Timers run on a virtual clock, so a scenario that waits a minute for a TV finishes at once and always takes the same path.
+Checks the switching rules in `SwitchEngine` (see "Behaviour" in [AGENTS.md](../../AGENTS.md)). It links the production engine, the `Setup` model, the hub-matching rules in `UsbDevice.cs` and the Home Assistant option mapping, and replaces the WinUI dispatcher, WMI, the display and audio APIs, settings, interface text and NLog with the stand-ins in `Fakes.cs`. Timers run on a virtual clock, so a scenario that waits a minute for a TV finishes at once and always takes the same path.
 
 Covers:
 
-- Startup: the default setup with no hub, list order when several hubs are connected, nothing switched when the setup is already in place, and switching on start turned off.
-- Hubs: a hub connecting, the newest hub winning, falling back to the previous connected hub's setup and then the default, a hub matched by model on any port or only on its saved port, a default setup's hubs never triggering it, and a failed USB query.
+- Startup: the default setup with no hub, list order when several hubs are connected, nothing switched when the setup is already in place, switching on start turned off, and no setup using a hub (screens left alone, the setup already in place recorded).
+- Hubs: a hub connecting, the newest hub winning, falling back to the previous connected hub's setup and then the default, a hub matched by model on any port or only on its saved port, a default or pick-only setup's hubs never triggering it (a pick-only setup still switches when picked, and making the active hub setup pick-only doesn't switch), and a failed USB query.
 - Manual switches, pausing and editing: a manual switch kept until the desired setup changes, no switching while paused, and editing setups re-ranking hubs without switching.
+- Home Assistant's "Setup" select (`Services/HomeAssistant/SetupOptions.cs`): setups listed in order and mapped back, repeated and blank names made distinct, and a re-read only when the names or their order change (a setup re-added under the same name just remaps).
 - The switch sequence: waiting for a sleeping TV, giving up on a display that never appears, a setup with no displays, HDMI audio that appears after its display, a TV dropping back to 60 Hz afterwards, and the popup turned off.
 
 Does not prove:

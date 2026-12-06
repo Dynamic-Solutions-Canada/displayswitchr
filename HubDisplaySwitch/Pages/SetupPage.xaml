@@ -38,44 +38,53 @@
                 </Button>
             </Grid>
 
-            <!-- Trigger -->
-            <TextBlock l10n:Localize.Text="Use this setup when" Style="{StaticResource FirstSectionHeaderStyle}" />
+            <!-- Automatic switching: off means the setup is used only when picked (tray, flyout, Home Assistant) -->
+            <TextBlock l10n:Localize.Text="Switching" Style="{StaticResource FirstSectionHeaderStyle}" />
             <Border Style="{StaticResource CardBorderStyle}">
                 <StackPanel Spacing="4">
-                    <RadioButton x:Name="DefaultRadio" GroupName="Trigger" Checked="Trigger_Checked">
-                        <StackPanel>
-                            <TextBlock l10n:Localize.Text="No hub setup is active (default)" TextWrapping="Wrap" />
-                            <TextBlock l10n:Localize.Text="For devices plugged straight into the PC, like at your desk. Only one setup can be the default."
-                                       Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                    <ToggleSwitch x:Name="AutoSwitch" AutomationProperties.AutomationId="AutoSwitchSetup" l10n:Localize.Header="Switch to this setup automatically"
+                                  l10n:Localize.OnContent="kit.settings.on" l10n:Localize.OffContent="kit.settings.off" Toggled="AutoSwitch_Toggled" />
+                    <TextBlock x:Name="PickOnlyNote" l10n:Localize.Text="Pick it from the tray or Home Assistant."
+                               Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                    <StackPanel x:Name="ConditionPanel" Spacing="4" Margin="0,8,0,0">
+                        <RadioButton x:Name="HubRadio" AutomationProperties.AutomationId="HubTrigger" GroupName="Trigger" Checked="Trigger_Checked">
+                            <StackPanel>
+                                <TextBlock l10n:Localize.Text="When one of these USB hubs is connected" TextWrapping="Wrap" />
+                                <TextBlock l10n:Localize.Text="If several hubs are connected, the one connected most recently wins."
+                                           Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </RadioButton>
+                        <StackPanel x:Name="HubSection" Margin="28,4,0,4" Spacing="6">
+                            <StackPanel x:Name="HubsPanel" Spacing="6" />
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <DropDownButton x:Name="AddHubButton" l10n:Localize.Name="Add hub">
+                                    <StackPanel Style="{StaticResource IconLabelStyle}">
+                                        <FontIcon Glyph="&#xE710;" Style="{StaticResource ButtonGlyphStyle}" />
+                                        <TextBlock l10n:Localize.Text="Add hub" />
+                                    </StackPanel>
+                                    <DropDownButton.Flyout>
+                                        <MenuFlyout x:Name="AddHubMenu" Placement="BottomEdgeAlignedLeft" Opening="AddHubMenu_Opening" />
+                                    </DropDownButton.Flyout>
+                                </DropDownButton>
+                                <Button l10n:Localize.Name="Detect by unplugging…" Click="DetectHub_Click">
+                                    <StackPanel Style="{StaticResource IconLabelStyle}">
+                                        <FontIcon Glyph="&#xE721;" Style="{StaticResource ButtonGlyphStyle}" />
+                                        <TextBlock l10n:Localize.Text="Detect by unplugging…" />
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
                         </StackPanel>
-                    </RadioButton>
-                    <RadioButton x:Name="HubRadio" AutomationProperties.AutomationId="HubTrigger" GroupName="Trigger" Checked="Trigger_Checked">
-                        <StackPanel>
-                            <TextBlock l10n:Localize.Text="One of these USB hubs is connected" TextWrapping="Wrap" />
-                            <TextBlock l10n:Localize.Text="If several hubs are connected, the one connected most recently wins."
-                                       Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
-                        </StackPanel>
-                    </RadioButton>
-                    <StackPanel x:Name="HubSection" Margin="28,8,0,0" Spacing="6">
-                        <StackPanel x:Name="HubsPanel" Spacing="6" />
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <DropDownButton x:Name="AddHubButton" l10n:Localize.Name="Add hub">
-                                <StackPanel Style="{StaticResource IconLabelStyle}">
-                                    <FontIcon Glyph="&#xE710;" Style="{StaticResource ButtonGlyphStyle}" />
-                                    <TextBlock l10n:Localize.Text="Add hub" />
-                                </StackPanel>
-                                <DropDownButton.Flyout>
-                                    <MenuFlyout x:Name="AddHubMenu" Placement="BottomEdgeAlignedLeft" Opening="AddHubMenu_Opening" />
-                                </DropDownButton.Flyout>
-                            </DropDownButton>
-                            <Button l10n:Localize.Name="Detect by unplugging…" Click="DetectHub_Click">
-                                <StackPanel Style="{StaticResource IconLabelStyle}">
-                                    <FontIcon Glyph="&#xE721;" Style="{StaticResource ButtonGlyphStyle}" />
-                                    <TextBlock l10n:Localize.Text="Detect by unplugging…" />
-                                </StackPanel>
-                            </Button>
-                        </StackPanel>
+                        <RadioButton x:Name="DefaultRadio" GroupName="Trigger" Checked="Trigger_Checked">
+                            <StackPanel>
+                                <TextBlock l10n:Localize.Text="When no hub setup is active (default)" TextWrapping="Wrap" />
+                                <TextBlock l10n:Localize.Text="For devices plugged straight into the PC, like at your desk. Only one setup can be the default."
+                                           Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </RadioButton>
                     </StackPanel>
+                    <!-- Hubs are in use but nothing is the fallback for when they are unplugged -->
+                    <TextBlock x:Name="NoDefaultHint" l10n:Localize.Text="No setup is the default, so unplugging a hub leaves the screens as they are."
+                               Margin="0,8,0,0" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" Visibility="Collapsed" />
                 </StackPanel>
             </Border>
 

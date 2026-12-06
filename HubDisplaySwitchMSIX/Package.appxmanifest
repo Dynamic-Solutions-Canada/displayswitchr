@@ -4,8 +4,9 @@
   xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
   xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
   xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+  xmlns:desktop2="http://schemas.microsoft.com/appx/manifest/desktop/windows10/2"
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
-  IgnorableNamespaces="uap desktop rescap">
+  IgnorableNamespaces="uap desktop desktop2 rescap">
 
   <!-- The Store identity reserved in Partner Center (Store ID 9P1S2QJFXZFW), also store_identity and
        store_publisher in windows-build.json. Signed dev builds are stamped with dev_identity and the
@@ -62,6 +63,17 @@
       </Extensions>
     </Application>
   </Applications>
+
+  <!-- Home Assistant control (Settings, off by default) listens on TCP 6053, ESPHome's API port. The rule is added
+       at install so Windows never prompts, and only for private and domain networks, so the port stays closed on
+       networks Windows treats as public. Nothing listens while the setting is off. -->
+  <Extensions>
+    <desktop2:Extension Category="windows.firewallRules">
+      <desktop2:FirewallRules Executable="HubDisplaySwitch.exe">
+        <desktop2:Rule Direction="in" IPProtocol="TCP" Profile="domainAndPrivate" LocalPortMin="6053" LocalPortMax="6053" />
+      </desktop2:FirewallRules>
+    </desktop2:Extension>
+  </Extensions>
 
   <Capabilities>
     <rescap:Capability Name="runFullTrust" />

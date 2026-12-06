@@ -12,9 +12,9 @@ Translated wording uses the same terms as the in-app catalogs (`HubDisplaySwitch
 
 | Text | Limit | Longest draft |
 | --- | --- | --- |
-| Full description | 4,000 characters | 2,213 (fr-FR) |
+| Full description | 4,000 characters | 2,553 (fr-FR) |
 | Short description | 270 characters | 253 (fr-FR) |
-| Features | Up to 20, each up to 200 characters | 13, longest 146 (fr-FR) |
+| Features | Up to 20, each up to 200 characters | 14, longest 155 (fr-FR) |
 | Keywords | Up to 7, each up to 40 characters, 21 words combined | 7 per locale, at most 17 words (es-ES, fr-FR) |
 | Screenshot captions | One per screenshot, up to 200 characters | 5 per locale |
 | Release notes (`release-notes/`) | 1,500 characters | 559 (1.0.0, de-DE) |
@@ -23,7 +23,8 @@ Translated wording uses the same terms as the in-app catalogs (`HubDisplaySwitch
 
 - Displays and audio only change while the user is signed in; the sign-in screen keeps the last layout. Don't promise switching at boot or while signed out.
 - Audio: separate output and input pickers, each with "Don't change". Setting the default endpoint uses Windows' undocumented policy interface, so recheck it on new Windows builds before release notes claim audio switching.
-- Privacy: no account, ads, analytics or telemetry. Settings and logs are local. The app makes network requests only when the user asks: the "Our other apps" page fetches the public promo manifest from GitHub, and "Check for updates" on the About page opens the Store's updates page (a copy run without a package asks GitHub for the latest release instead).
+- Privacy: no account, ads, analytics or telemetry. Settings and logs are local. The app makes network requests only when the user asks: the "Our other apps" page fetches the public promo manifest from GitHub, and "Check for updates" on the About page opens the Store's updates page (a copy run without a package asks GitHub for the latest release instead). Home Assistant control (Settings, off by default) accepts encrypted connections from the local network and announces the PC there over mDNS; nothing leaves the local network, so "no tracking" and "settings and logs stay on your PC" stay true.
+- Home Assistant control: found automatically through Home Assistant's ESPHome integration, with no MQTT broker; switching setups, pausing automatic switching and a switching indicator; every connection encrypted with the key shown in Settings. It needs the network set to Private (or a domain network) in Windows, because the package's firewall rule covers only those, so don't promise it on public networks.
 - The "Our other apps" page follows the app's language, including the app descriptions it downloads from the shared apps-promo catalog.
 - The interface is in English, Spanish, French, German, Simplified Chinese, Brazilian Portuguese and Japanese, following Windows or a choice in Settings. Device and setup names are never translated.
 - Requires Windows 10 (22H2) or Windows 11: the manifest's minimum is build 19045.5011 (D-018).

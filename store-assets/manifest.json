@@ -11,8 +11,8 @@
         "accent": "#FDBA74",
         "textFreeFile": "text-free/00-hero-dark.png"
       },
-      "caption": "Displays, refresh rates and audio switch to match.",
-      "alt": "DisplaySwitchr's name and the headline \"Plug in your couch hub. Your PC switches to the TV.\" on an orange panel, beside DisplaySwitchr's real tray popup, enlarged: an Auto-switch toggle, the Desk setup marked Active with its monitor and speakers, and the TV setup marked Hub not connected."
+      "caption": "Displays, refresh rates and audio switch together: from the tray, Home Assistant or a USB hub.",
+      "alt": "DisplaySwitchr's name and the headline \"The right screens and speakers, every time.\" on an orange panel, beside DisplaySwitchr's real tray popup, enlarged: an Auto-switch toggle, the Desk setup marked Active with its monitor and speakers, and the TV setup marked Hub not connected."
     },
     {
       "file": "screenshots/{locale}/01-flyout-dark.png",

@@ -31,7 +31,18 @@ public sealed class Setup
 
     /// <summary>The default setup: used when no hub setup is active (devices plugged straight into the PC).</summary>
     public bool IsDefault { get; set; }
+
+    /// <summary>
+    /// Used only when the user picks it (the tray, the flyout or Home Assistant); hubs never switch to it. Its
+    /// <see cref="Hubs"/> are kept but ignored, so choosing hubs again brings them back.
+    /// </summary>
+    public bool ManualOnly { get; set; }
+
     public List<HubRef> Hubs { get; set; } = new();
+
+    /// <summary>True when connecting or disconnecting one of its hubs can switch to this setup.</summary>
+    [JsonIgnore]
+    public bool UsesHubs => !IsDefault && !ManualOnly && Hubs.Count > 0;
 
     /// <summary>Displays to turn on. Everything else is turned off.</summary>
     public List<DisplayRef> Displays { get; set; } = new();
