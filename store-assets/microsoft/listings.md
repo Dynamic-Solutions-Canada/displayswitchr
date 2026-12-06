@@ -12,8 +12,8 @@ Translated wording uses the same terms as the in-app catalogs (`HubDisplaySwitch
 
 | Text | Limit | Longest draft |
 | --- | --- | --- |
-| Full description | 4,000 characters | 2,553 (fr-FR) |
-| Short description | 270 characters | 253 (fr-FR) |
+| Full description | 4,000 characters | 2,808 (fr-FR) |
+| Short description | 270 characters | 242 (fr-FR) |
 | Features | Up to 20, each up to 200 characters | 14, longest 155 (fr-FR) |
 | Keywords | Up to 7, each up to 40 characters, 21 words combined | 7 per locale, at most 17 words (es-ES, fr-FR) |
 | Screenshot captions | One per screenshot, up to 200 characters | 5 per locale |

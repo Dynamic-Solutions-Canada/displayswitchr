@@ -31,13 +31,13 @@ For anyone who uses one PC in more than one place, like at a desk and on a TV. S
 ## Features
 
 - **Setups:** each setup chooses which displays are on, the main display, the refresh rate for each, and the playback device and microphone. Displays can mirror, and the refresh rate and audio devices can each be left unchanged.
-- **Switches when hubs come and go:** a setup applies by default (devices plugged straight into the PC) or when one of its USB hubs is connected. If several hubs are connected, the most recently connected one wins; unplug it and the previous hub's setup comes back, then the default. A setup can also be pick-only, used just when you choose it from the tray or Home Assistant, so hubs are optional.
+- **Switch your way:** pick a setup from the tray, let Home Assistant pick it, or have it switch automatically. Each setup chooses: only when you pick it, when one of its USB hubs connects, or as the default when no hub setup is active.
 - **Built for TVs:** the app waits for a TV to wake, waits for its HDMI audio to appear, keeps setting the refresh rate and audio device until they hold, and checks again afterwards in case the TV drops back to 60 Hz.
-- **Switch by hand:** click the tray icon for a tile per setup and an auto-switch toggle; right-click for a quick menu with your setups, Pause, Settings, Open logs folder and Exit.
-- **Find a hub by unplugging it:** "Detect by unplugging" in Settings spots which USB device went away.
+- **From the tray:** click the tray icon for a tile per setup; right-click for a quick menu with your setups, Settings, Open logs folder and Exit. While a setup uses a hub, the flyout and menu can also pause automatic switching.
+- **Automatic with USB hubs (optional):** put the USB hub for your keyboard, mouse or controller where you play or watch, and its setup applies when the hub connects. With several hubs, the most recently connected one wins; unplug it and the previous hub's setup comes back, then the default. "Detect by unplugging" spots which USB device is the hub.
 - **See each switch:** a small popup shows progress and confirms when everything is set, without taking focus.
 - **Home Assistant (optional):** turn it on in Settings and Home Assistant finds the PC as an ESPHome device, with a setup picker, the auto-switch toggle and a "switching" sensor, so a dashboard, automation or voice command can switch setups. It stays on your local network and is encrypted with a key you paste into Home Assistant. The [Home Assistant guide](docs/home-assistant.md) covers setup, a dashboard card and an automation that follows your TV.
-- **Fits in:** follows Windows' light or dark theme and language, can start with Windows, and can apply the right setup as soon as you sign in.
+- **Fits in:** follows Windows' light or dark theme and language, can start with Windows, and with hub setups, can apply the right one as soon as you sign in.
 
 ## Get it
 
@@ -48,11 +48,12 @@ DisplaySwitchr collects no telemetry or crash reports.
 ### Requirements
 
 - Windows 10 (22H2) or Windows 11, on x64 or ARM64.
-- A USB hub for the devices you move between places. Any hub works, and so does any other USB device you plug in and unplug.
+- For automatic switching, a USB hub for the devices you move between places. Any hub works, and so does any other USB device you plug in and unplug. Not needed to switch from the tray or Home Assistant.
+- For Home Assistant control, Home Assistant with its built-in ESPHome integration, on the same network.
 
 ## How it works
 
-DisplaySwitchr switches as soon as you sign in to Windows; the sign-in screen keeps your last layout. Settings apply and save as soon as you change them.
+Switching starts as soon as you sign in to Windows; the sign-in screen keeps your last layout. Settings apply and save as soon as you change them.
 
 On Windows 10, the tray icon may start among the hidden icons (the arrow next to the clock). Drag it onto the taskbar to keep it in view.
 
