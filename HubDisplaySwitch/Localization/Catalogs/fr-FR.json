@@ -110,5 +110,16 @@
   "Pick it from the tray or Home Assistant.": "Choisissez-la depuis la zone de notification ou Home Assistant.",
   "When one of these USB hubs is connected": "Quand l’un de ces hubs USB est connecté",
   "When no hub setup is active (default)": "Quand aucune configuration de hub n’est active (par défaut)",
-  "No setup is the default, so unplugging a hub leaves the screens as they are.": "Aucune configuration n’est par défaut : débrancher un hub laisse donc les écrans tels quels."
+  "No setup is the default, so unplugging a hub leaves the screens as they are.": "Aucune configuration n’est par défaut : débrancher un hub laisse donc les écrans tels quels.",
+  "Keyboard shortcuts": "Raccourcis clavier",
+  "Switch setups with keyboard shortcuts": "Changer de configuration avec des raccourcis clavier",
+  "Next setup": "Configuration suivante",
+  "Previous setup": "Configuration précédente",
+  "Switch setups from any app. While this is on, other apps don't get these keys.": "Changez de configuration depuis n’importe quelle application. Tant que c’est activé, les autres applications ne reçoivent pas ces touches.",
+  "Another app is already using one of these shortcuts, so it doesn't reach DisplaySwitchr. Choose a different one here.": "Une autre application utilise déjà l’un de ces raccourcis, qui n’atteint donc pas DisplaySwitchr. Choisissez-en un autre ici.",
+  "Next and previous go through your setups in list order. Each setup's own shortcut is on its page.": "Suivante et précédente parcourent vos configurations dans l’ordre de la liste. Le raccourci de chaque configuration se trouve sur sa page.",
+  "Keyboard shortcut": "Raccourci clavier",
+  "Keyboard shortcuts are off. Turn them on in Settings to use this one.": "Les raccourcis clavier sont désactivés. Activez-les dans Paramètres pour utiliser celui-ci.",
+  "Another app is already using this shortcut, so it doesn't reach DisplaySwitchr.": "Une autre application utilise déjà ce raccourci, qui n’atteint donc pas DisplaySwitchr.",
+  "Switched by keyboard shortcut": "Basculement par raccourci clavier"
 }

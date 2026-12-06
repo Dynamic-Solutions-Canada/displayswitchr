@@ -15,12 +15,6 @@ internal static class AboutContent
     /// <summary>The repository name.</summary>
     public const string RepoName = "displayswitchr";
 
-    /// <summary>
-    /// The repo-relative path of the generated third-party notices (HYG-3); <c>check:notices</c> holds it
-    /// to the file the kit's generator writes (windows-build.json notices.about_source names this file).
-    /// </summary>
-    public const string NoticesPath = "HubDisplaySwitch/THIRD-PARTY-NOTICES.txt";
-
     /// <summary>The product's registered privacy policy (DOCS-8, D-017). Permanent once the app ships (BRAND-11).</summary>
     public static readonly Uri PrivacyPolicy = new("https://www.dynamic-solutions.ca/privacy/displayswitchr");
 
@@ -45,9 +39,8 @@ internal static class AboutContent
             Support = support,
             License = license,
 
-            // The generated notices ship in the package (HYG-3); the link opens the same file in the
-            // repo, since a packaged app cannot hand a file inside its install folder to the browser.
-            ThirdPartyNotices = new Uri(source + "/blob/main/" + NoticesPath),
+            // The kit's packaging writes the notices into every package (HYG-3); the link opens that copy.
+            ThirdPartyNotices = AboutInfo.BundledThirdPartyNotices,
         };
     }
 }

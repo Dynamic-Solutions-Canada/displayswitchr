@@ -19,7 +19,27 @@ public sealed partial class SetupPage : Page
     private Setup _setup = new();
     private bool _initializing;
 
-    public SetupPage() => InitializeComponent();
+    public SetupPage()
+    {
+        InitializeComponent();
+
+        // The recorder's events are wired once; the setup it edits is whichever this page shows.
+        KeyRecorder.AllowClear = true;
+        KeyRecorder.OthersInUse = () => ShortcutSwitching.Wanted()
+            .Where(kv => kv.Key != SetupShortcuts.SetupName(_setup))
+            .Select(kv => (WinUIAppKit.Shortcuts.Shortcut?)kv.Value);
+        KeyRecorder.RecordingStarted += () => MainWindow.Shortcuts.Suspend();
+        KeyRecorder.RecordingEnded += () => MainWindow.Shortcuts.Resume();
+        KeyRecorder.Changed += value =>
+        {
+            _setup.Shortcut = SetupShortcuts.Saved(value, PositionDefault());
+            Save();
+            MainWindow.Shortcuts.Sync();
+            ShowShortcut();
+        };
+        Loaded += (_, _) => UiText.Changed += ShowShortcut;
+        Unloaded += (_, _) => UiText.Changed -= ShowShortcut;
+    }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
@@ -50,8 +70,36 @@ public sealed partial class SetupPage : Page
             BuildDisplays();
             MirrorSwitch.IsOn = _setup.Mirror;
             BuildAudio();
+            ShowShortcut();
         }
         finally { _initializing = false; }
+    }
+
+    /// <summary>The default shortcut for this setup's place in the list (none past the ninth).</summary>
+    private WinUIAppKit.Shortcuts.Shortcut? PositionDefault() =>
+        SetupShortcuts.DefaultForPosition(SettingsManager.Current.Setups.IndexOf(_setup));
+
+    /// <summary>
+    /// Shows this setup's keyboard shortcut: its own, or the default for its place in the list (which moves when the
+    /// list is reordered), and a note while shortcuts are off in Settings or when a default is taken by another
+    /// shortcut here.
+    /// </summary>
+    private void ShowShortcut()
+    {
+        var fallback = PositionDefault();
+        var shown = SetupShortcuts.Shown(_setup.Shortcut, fallback);
+        bool effective = ShortcutSwitching.Wanted().ContainsKey(SetupShortcuts.SetupName(_setup));
+        KeyRecorder.Label = _setup.Name;
+        KeyRecorder.Default = fallback;
+        KeyRecorder.Value = effective ? shown : null;
+
+        var settings = SettingsManager.Current;
+        ShortcutNote.Text = !settings.KeyboardShortcuts
+            ? UiText.Get("Keyboard shortcuts are off. Turn them on in Settings to use this one.")
+            : MainWindow.Shortcuts.Taken.Contains(SetupShortcuts.SetupName(_setup))
+                ? UiText.Get("Another app is already using this shortcut, so it doesn't reach DisplaySwitchr.")
+                : "";
+        ShortcutNote.Visibility = ShortcutNote.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void Save(bool navChanged = false)

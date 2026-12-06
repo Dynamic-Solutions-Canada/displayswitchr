@@ -74,6 +74,31 @@
                 </StackPanel>
             </Border>
 
+            <TextBlock l10n:Localize.Text="Keyboard shortcuts" Style="{StaticResource SectionHeaderStyle}" />
+            <Border Style="{StaticResource CardBorderStyle}">
+                <StackPanel Spacing="4">
+                    <ToggleSwitch x:Name="ShortcutsSwitch" l10n:Localize.Header="Switch setups with keyboard shortcuts" Toggled="ShortcutsSwitch_Toggled"
+                                  l10n:Localize.OnContent="kit.settings.on" l10n:Localize.OffContent="kit.settings.off" />
+                    <TextBlock x:Name="ShortcutsNote" Style="{StaticResource CaptionTextBlockStyle}"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                    <!-- Next and previous; each setup's own shortcut is on its page -->
+                    <Grid ColumnSpacing="12" RowSpacing="6" Margin="0,8,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <TextBlock l10n:Localize.Text="Next setup" VerticalAlignment="Top" Margin="0,6,0,0" />
+                        <kitc:ShortcutRecorder x:Name="NextRecorder" Grid.Column="1" />
+                        <TextBlock Grid.Row="1" l10n:Localize.Text="Previous setup" VerticalAlignment="Top" Margin="0,6,0,0" />
+                        <kitc:ShortcutRecorder x:Name="PreviousRecorder" Grid.Row="1" Grid.Column="1" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+
             <TextBlock l10n:Localize.Text="Reset" Style="{StaticResource SectionHeaderStyle}" />
             <Border Style="{StaticResource CardBorderStyle}">
                 <kitc:ResetSetting x:Name="ResetRow" />

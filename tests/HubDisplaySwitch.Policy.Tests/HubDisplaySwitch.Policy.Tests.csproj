@@ -11,6 +11,8 @@
     <Compile Include="../../HubDisplaySwitch/Services/SwitchEngine.cs" Link="Linked/SwitchEngine.cs" />
     <Compile Include="../../HubDisplaySwitch/Services/UsbDevice.cs" Link="Linked/UsbDevice.cs" />
     <Compile Include="../../HubDisplaySwitch/Models/Setup.cs" Link="Linked/Setup.cs" />
+    <Compile Include="../../external/winui-app-kit/WinUIAppKit/Shortcuts/Shortcut.cs" Link="Linked/Shortcut.cs" />
     <Compile Include="../../HubDisplaySwitch/Services/HomeAssistant/SetupOptions.cs" Link="Linked/SetupOptions.cs" />
+    <Compile Include="../../HubDisplaySwitch/Services/SetupShortcuts.cs" Link="Linked/SetupShortcuts.cs" />
   </ItemGroup>
 </Project>

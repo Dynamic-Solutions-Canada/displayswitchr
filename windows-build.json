@@ -18,14 +18,11 @@
     "catalog_dir": "HubDisplaySwitch/Localization/Catalogs",
     "english_keys": true,
     "extra_key_patterns": [
-      "\\b(?:Manual|AppStarted|HubConnected|HubDisconnected|PreviousSetup|HomeAssistant)\\s*=\\s*\"([^\"]+)\"",
+      "\\b(?:Manual|AppStarted|HubConnected|HubDisconnected|PreviousSetup|HomeAssistant|Shortcut)\\s*=\\s*\"([^\"]+)\"",
       "DescriptionKey\\s*=\\s*\"([^\"]+)\""
     ]
   },
   "listing": {
     "product_name": "DisplaySwitchr"
-  },
-  "notices": {
-    "about_source": "HubDisplaySwitch/Classes/AboutContent.cs"
   }
 }

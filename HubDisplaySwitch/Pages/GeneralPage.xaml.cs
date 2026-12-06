@@ -1,11 +1,14 @@
 using System.Net.NetworkInformation;
 using HubDisplaySwitch.Classes.Settings;
+using HubDisplaySwitch.Services;
 using HubDisplaySwitch.Services.HomeAssistant;
 using HubDisplaySwitch.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using WinUIAppKit.Controls;
 using WinUIAppKit.Localization;
 using WinUIAppKit.Settings;
+using WinUIAppKit.Shortcuts;
 
 namespace HubDisplaySwitch.Pages;
 
@@ -71,6 +74,13 @@ public sealed partial class GeneralPage : Page
 
             NetworkChange.NetworkAddressChanged += OnNetworkAddressChanged;
             _ = CheckNetworksAsync();
+
+            ShortcutsSwitch.IsOn = Settings.KeyboardShortcuts;
+            SetUpRecorder(NextRecorder, SetupShortcuts.Next, SetupShortcuts.DefaultNext, () => Settings.NextShortcut, v => Settings.NextShortcut = v);
+            SetUpRecorder(PreviousRecorder, SetupShortcuts.Previous, SetupShortcuts.DefaultPrevious, () => Settings.PreviousShortcut, v => Settings.PreviousShortcut = v);
+            ShowShortcuts();
+            MainWindow.Shortcuts.Changed += ShowShortcuts;
+            UiText.Changed += ShowShortcuts;
             _initializing = false;
         };
         Unloaded += (_, _) =>
@@ -78,6 +88,8 @@ public sealed partial class GeneralPage : Page
             MainWindow.HomeAssistant.StatusChanged -= ShowHomeAssistant;
             UiText.Changed -= ShowHomeAssistant;
             NetworkChange.NetworkAddressChanged -= OnNetworkAddressChanged;
+            MainWindow.Shortcuts.Changed -= ShowShortcuts;
+            UiText.Changed -= ShowShortcuts;
             if (_window != null)
             {
                 _window.Activated -= Window_Activated;
@@ -213,6 +225,54 @@ public sealed partial class GeneralPage : Page
             MainWindow.HomeAssistant.NewKey();
             ShowHomeAssistant();
         }
+    }
+
+    // ── Keyboard shortcuts ─────────────────────────────────────────────
+
+    private void ShortcutsSwitch_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_initializing)
+        {
+            return;
+        }
+
+        Settings.KeyboardShortcuts = ShortcutsSwitch.IsOn;
+        SettingsManager.SaveSettings();
+        MainWindow.Shortcuts.Sync();
+        ShowShortcuts();
+    }
+
+    /// <summary>
+    /// Connects a recorder to one saved shortcut. Saved null follows the default and SetupShortcuts.None means
+    /// removed, so the recorder shows the default for null and "None" for None; restoring the default saves null.
+    /// </summary>
+    private void SetUpRecorder(ShortcutRecorder recorder, string name, Shortcut fallback, Func<Shortcut?> get, Action<Shortcut?> set)
+    {
+        recorder.Label = UiText.Get(name == SetupShortcuts.Next ? "Next setup" : "Previous setup");
+        recorder.Default = fallback;
+        recorder.AllowClear = true;
+        recorder.Value = SetupShortcuts.Shown(get(), fallback);
+        recorder.OthersInUse = () => ShortcutSwitching.Wanted().Where(kv => kv.Key != name).Select(kv => (Shortcut?)kv.Value);
+        recorder.RecordingStarted += MainWindow.Shortcuts.Suspend;
+        recorder.RecordingEnded += MainWindow.Shortcuts.Resume;
+        recorder.Changed += value =>
+        {
+            set(SetupShortcuts.Saved(value, fallback));
+            SettingsManager.SaveSettings();
+            MainWindow.Shortcuts.Sync();
+        };
+    }
+
+    /// <summary>The note under the switch: what the shortcuts do, or that another app holds one of them.</summary>
+    private void ShowShortcuts()
+    {
+        NextRecorder.Label = UiText.Get("Next setup");
+        PreviousRecorder.Label = UiText.Get("Previous setup");
+        ShortcutsNote.Text = !Settings.KeyboardShortcuts
+            ? UiText.Get("Switch setups from any app. While this is on, other apps don't get these keys.")
+            : MainWindow.Shortcuts.Taken.Count > 0
+                ? UiText.Get("Another app is already using one of these shortcuts, so it doesn't reach DisplaySwitchr. Choose a different one here.")
+                : UiText.Get("Next and previous go through your setups in list order. Each setup's own shortcut is on its page.");
     }
 
     /// <summary>

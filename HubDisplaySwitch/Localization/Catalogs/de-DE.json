@@ -110,5 +110,16 @@
   "Pick it from the tray or Home Assistant.": "Wähle es über das Infobereichssymbol oder Home Assistant.",
   "When one of these USB hubs is connected": "Wenn einer dieser USB-Hubs verbunden ist",
   "When no hub setup is active (default)": "Wenn kein Hub-Setup aktiv ist (Standard)",
-  "No setup is the default, so unplugging a hub leaves the screens as they are.": "Kein Setup ist der Standard, daher bleiben die Bildschirme beim Abziehen eines Hubs, wie sie sind."
+  "No setup is the default, so unplugging a hub leaves the screens as they are.": "Kein Setup ist der Standard, daher bleiben die Bildschirme beim Abziehen eines Hubs, wie sie sind.",
+  "Keyboard shortcuts": "Tastenkombinationen",
+  "Switch setups with keyboard shortcuts": "Setups mit Tastenkombinationen wechseln",
+  "Next setup": "Nächstes Setup",
+  "Previous setup": "Vorheriges Setup",
+  "Switch setups from any app. While this is on, other apps don't get these keys.": "Wechsle Setups aus jeder App. Solange das an ist, erhalten andere Apps diese Tasten nicht.",
+  "Another app is already using one of these shortcuts, so it doesn't reach DisplaySwitchr. Choose a different one here.": "Eine andere App nutzt bereits eine dieser Tastenkombinationen, daher erreicht sie DisplaySwitchr nicht. Wähle hier eine andere.",
+  "Next and previous go through your setups in list order. Each setup's own shortcut is on its page.": "Nächstes und vorheriges gehen deine Setups in Listenreihenfolge durch. Die Tastenkombination jedes Setups steht auf seiner Seite.",
+  "Keyboard shortcut": "Tastenkombination",
+  "Keyboard shortcuts are off. Turn them on in Settings to use this one.": "Tastenkombinationen sind aus. Schalte sie in den Einstellungen ein, um diese zu nutzen.",
+  "Another app is already using this shortcut, so it doesn't reach DisplaySwitchr.": "Eine andere App nutzt diese Tastenkombination bereits, daher erreicht sie DisplaySwitchr nicht.",
+  "Switched by keyboard shortcut": "Per Tastenkombination umgeschaltet"
 }

@@ -13,6 +13,7 @@
     <Compile Include="../../HubDisplaySwitch/Classes/Settings/SettingsMigrations.cs" Link="Linked/SettingsMigrations.cs" />
     <Compile Include="../../HubDisplaySwitch/ViewModels/UserSettings.cs" Link="Linked/UserSettings.cs" />
     <Compile Include="../../HubDisplaySwitch/Models/Setup.cs" Link="Linked/Setup.cs" />
+    <Compile Include="../../external/winui-app-kit/WinUIAppKit/Shortcuts/Shortcut.cs" Link="Linked/Shortcut.cs" />
   </ItemGroup>
   <!-- Versions come from Directory.Packages.props (the kit's shared versions). -->
   <ItemGroup>

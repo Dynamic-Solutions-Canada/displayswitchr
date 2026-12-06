@@ -17,6 +17,7 @@ This repo follows the shared standards at https://github.com/Dynamic-Solutions-C
 | Settings window (kit `SettingsShell`) + pages | `SettingsWindow.xaml(.cs)`, `Pages/SetupPage`, `Pages/GeneralPage` (kit Startup, Language and Theme rows), `Pages/DetectHubDialog.cs` |
 | Setup model | `Models/Setup.cs` |
 | Arbitration and switch sequence | `Services/SwitchEngine.cs` |
+| Keyboard shortcuts: which shortcut does what (defaults, next and previous), and registering them (kit `GlobalShortcuts`) | `Services/SetupShortcuts.cs`, `Services/ShortcutSwitching.cs`; recorders (kit `ShortcutRecorder`) on `Pages/GeneralPage` and `Pages/SetupPage` |
 | Displays (CCD `SetDisplayConfig`, `ChangeDisplaySettingsEx`) | `Services/DisplayConfig.cs` |
 | USB presence + change events (WMI) | `Services/UsbDevices.cs`; the device record and hub matching in `Services/UsbDevice.cs` |
 | Default audio device (Core Audio + undocumented `IPolicyConfig`) | `Services/AudioDevices.cs` |
@@ -33,9 +34,10 @@ This repo follows the shared standards at https://github.com/Dynamic-Solutions-C
 ## Behaviour
 
 - **Setup** (`Models/Setup.cs`): trigger hubs, displays (main, mirror, refresh rates) and playback device (and calls). A setup either switches automatically or is **pick-only** (`ManualOnly`: used only when picked in the tray, the flyout or Home Assistant; new setups start this way). Switching automatically means one of its hubs connects, or it is the **default** (devices plugged straight into the PC). At most one setup is the default, and none is allowed: then unplugging every hub leaves the screens as they are.
-- **Arbitration** (`Services/SwitchEngine.cs`): the most recently connected hub's setup wins; when its hub goes, fall back to the previous still-connected hub's setup, then the default. At startup, setups higher in the list win; when no setup uses a hub, the app leaves the screens as they are and only records which setup they already match, and the Auto-switch, Pause and switch-on-start controls are hidden. Manual switches (flyout, tray menu, "Switch now") stick until the desired setup next changes.
-- **Switch sequence:** popup, then the layout (retried for about 60 s while a TV wakes), then *Settle* (refresh rates and audio until stable; TV HDMI audio appears after its display), then the Done popup, then *Background* re-checks (TVs often drop back to 60 Hz).
+- **Arbitration** (`Services/SwitchEngine.cs`): the most recently connected hub's setup wins; when its hub goes, fall back to the previous still-connected hub's setup, then the default. At startup, setups higher in the list win; a setup already in place is not switched, but gets the quiet background re-checks; when no setup uses a hub, the app leaves the screens as they are and only records which setup they already match, and the Auto-switch, Pause and switch-on-start controls are hidden. Manual switches (flyout, tray menu, "Switch now") stick until the desired setup next changes.
+- **Switch sequence:** popup, then the layout (retried for about 60 s while a TV wakes), then *Settle* (refresh rates and audio until stable; TV HDMI audio appears after its display), then the Done popup, then *Background* re-checks (TVs often drop back to 60 Hz). Later, when a display connects, wakes up or offers different modes (a TV switched to while off and turned on hours later), the active setup gets the same background re-checks; a rate changed by hand stays until then, and nothing is re-checked while paused. The displays are logged at start, after each switch, on each change and when the PC locks or unlocks; a switch made while locked says so.
 - Windows doesn't allow display changes before sign-in; the sign-in screen uses the last layout.
+- **Keyboard shortcuts** (Settings, off by default, the kit's convention): each setup has one, by default Ctrl+Alt+Shift+1 to 9 by its place in the list (so reordering moves it), plus next and previous setup (Ctrl+Alt+Shift+] and [, wrapping around in list order). A recorded shortcut wins over a default, and a default that repeats one is dropped. A saved null follows the default and `SetupShortcuts.None` means removed. A press is a manual switch.
 - **Home Assistant** (Settings, off by default): the PC appears as an ESPHome device with a Setup select, an Auto-switch switch and a Switching sensor. A pick in Home Assistant is a manual switch (also while the PC is locked); setup edits reach it by making it reconnect. Every connection is encrypted with the key the user pastes into Home Assistant; there is no plaintext mode. Entity names are fixed English, never translated, because Home Assistant builds entity ids from them.
 
 ## Conventions and gotchas
@@ -64,7 +66,7 @@ Clone with submodules (`git submodule update --init`). Windows commands go throu
 | `npm run validate` | The Linux gate: format, gitignore, icon, l10n, listing, notices, screenshot and hero checks, then `npm test` | A Windows compile; also run `verify:desktop` |
 | `npm run format` | Rewrites C# (not `external/`) to the root `.editorconfig`, winui-app-kit's copied unchanged | Behaviour; review the diff |
 
-`docs/development.md` covers each check `validate` runs and the generators (`icons`, `hero`, `shots:render`, `generate:notices`). Before finishing a change, run `npm run validate` and `npm run verify:desktop`; use the `desktop` skill for builds and installs.
+`docs/development.md` covers each check `validate` runs and the generators (`icons`, `hero`, `shots:render`). Before finishing a change, run `npm run validate` and `npm run verify:desktop`; use the `desktop` skill for builds and installs.
 
 ## Release
 
@@ -99,5 +101,5 @@ Use the `release` skill. `<Version>` in `Directory.Build.props` is the only vers
 | winui-app-kit pin bumped | The `uses:` tag in `store-publish.yml` and `credential-expiry.yml`; the kit's `.editorconfig` and `build/shared.gitignore` (the end of `.gitignore`) copied unchanged, then `npm run format` |
 | Behaviour a listing claim or screenshot shows | `listings.json` and "Claims to keep true" in `listings.md`; recapture affected shots as `store-assets/README.md` describes, approved before committing |
 | A language or catalog rule | `.agents/guides/localization.md`, the `localization` block in `windows-build.json` |
-| A package added, removed or updated | `npm run generate:notices`, and commit the notices with the change |
+| A package added, removed or updated | Nothing for the notices: the packaging script writes them; `npm run notices` (in `validate`) fails if a licence can't be shipped |
 | A guide or skill moved or removed | The guidance map above and every skill that names it |

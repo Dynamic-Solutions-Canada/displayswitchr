@@ -110,5 +110,16 @@
   "Pick it from the tray or Home Assistant.": "Elígelo desde la bandeja del sistema o Home Assistant.",
   "When one of these USB hubs is connected": "Cuando uno de estos hubs USB está conectado",
   "When no hub setup is active (default)": "Cuando no hay ningún perfil de hub activo (predeterminado)",
-  "No setup is the default, so unplugging a hub leaves the screens as they are.": "Ningún perfil es el predeterminado, así que al desconectar un hub las pantallas se quedan como están."
+  "No setup is the default, so unplugging a hub leaves the screens as they are.": "Ningún perfil es el predeterminado, así que al desconectar un hub las pantallas se quedan como están.",
+  "Keyboard shortcuts": "Atajos de teclado",
+  "Switch setups with keyboard shortcuts": "Cambiar de perfil con atajos de teclado",
+  "Next setup": "Perfil siguiente",
+  "Previous setup": "Perfil anterior",
+  "Switch setups from any app. While this is on, other apps don't get these keys.": "Cambia de perfil desde cualquier aplicación. Mientras esté activado, las demás aplicaciones no reciben estas teclas.",
+  "Another app is already using one of these shortcuts, so it doesn't reach DisplaySwitchr. Choose a different one here.": "Otra aplicación ya usa uno de estos atajos, así que no llega a DisplaySwitchr. Elige otro aquí.",
+  "Next and previous go through your setups in list order. Each setup's own shortcut is on its page.": "Siguiente y anterior recorren tus perfiles en el orden de la lista. El atajo de cada perfil está en su página.",
+  "Keyboard shortcut": "Atajo de teclado",
+  "Keyboard shortcuts are off. Turn them on in Settings to use this one.": "Los atajos de teclado están desactivados. Actívalos en Configuración para usar este.",
+  "Another app is already using this shortcut, so it doesn't reach DisplaySwitchr.": "Otra aplicación ya usa este atajo, así que no llega a DisplaySwitchr.",
+  "Switched by keyboard shortcut": "Cambio con atajo de teclado"
 }

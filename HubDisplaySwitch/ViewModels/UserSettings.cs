@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using HubDisplaySwitch.Models;
 using System.Text.Json.Serialization;
+using WinUIAppKit.Shortcuts;
 using WinUIAppKit.Theming;
 using WinUIAppKit.Windowing;
 
@@ -43,6 +44,19 @@ public partial class UserSettings : ObservableObject
     /// </summary>
     [ObservableProperty]
     public partial bool HomeAssistant { get; set; }
+
+    /// <summary>
+    /// Switch setups with global keyboard shortcuts (Settings, off by default): while on, Windows gives these
+    /// combinations to DisplaySwitchr instead of the app in front. Each setup's own shortcut is on the setup.
+    /// </summary>
+    [ObservableProperty]
+    public partial bool KeyboardShortcuts { get; set; }
+
+    /// <summary>The shortcut for the next setup in the list: null follows the default, <c>SetupShortcuts.None</c> means none.</summary>
+    public Shortcut? NextShortcut { get; set; }
+
+    /// <summary>The shortcut for the previous setup in the list: null follows the default, <c>SetupShortcuts.None</c> means none.</summary>
+    public Shortcut? PreviousShortcut { get; set; }
 
     /// <summary>The setups, in priority order (top wins at startup when several hubs are connected).</summary>
     public List<Setup> Setups { get; set; } = new();

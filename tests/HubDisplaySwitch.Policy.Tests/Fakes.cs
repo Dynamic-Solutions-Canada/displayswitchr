@@ -180,6 +180,9 @@ namespace HubDisplaySwitch.Services
     /// <summary>A monitor Windows can see. Id is the connector's device path (stable across reboots).</summary>
     public sealed record MonitorInfo(string Id, string Name, bool Active);
 
+    /// <summary>What Windows reports for one connected display; sizes and rates are 0 while it's off.</summary>
+    public sealed record DisplayState(string Id, string Name, bool Active, int Width, int Height, int Hz, int MaxHz, int LargestWidth, int LargestHeight);
+
     /// <summary>Thrown when a setup's display is not connected (a TV that is still asleep).</summary>
     public sealed class MonitorNotFoundException(string name)
         : Exception($"'{name}' isn't connected or is switched off")
@@ -203,8 +206,17 @@ namespace HubDisplaySwitch.Services
             public bool Connected { get; set; } = true;
             public bool Active { get; set; }
 
-            /// <summary>Rates available at the current resolution, highest first.</summary>
-            public int[] Rates { get; } = rates.OrderByDescending(r => r).ToArray();
+            int[] _rates = rates.OrderByDescending(r => r).ToArray();
+
+            /// <summary>
+            /// Rates available at the current resolution, highest first. A scenario narrows them to model a
+            /// TV in deep standby that offers fewer modes, then widens them when it's turned on.
+            /// </summary>
+            public int[] Rates
+            {
+                get => _rates;
+                set => _rates = value.OrderByDescending(r => r).ToArray();
+            }
             public int Hz { get; set; } = rates.Min();
         }
 
@@ -220,6 +232,14 @@ namespace HubDisplaySwitch.Services
 
         public static List<MonitorInfo> GetMonitors() =>
             Screens.Where(s => s.Connected).Select(s => new MonitorInfo(s.Id, s.Name, s.Active)).ToList();
+
+        /// <summary>Connected screens; every screen is 3840x2160 while on.</summary>
+        public static List<DisplayState> GetDisplayStates() =>
+            Screens.Where(s => s.Connected)
+                   .Select(s => s.Active
+                       ? new DisplayState(s.Id, s.Name, true, 3840, 2160, s.Hz, s.Rates[0], 3840, 2160)
+                       : new DisplayState(s.Id, s.Name, false, 0, 0, 0, 0, 0, 0))
+                   .ToList();
 
         /// <summary>Turns on exactly the listed displays (the first is primary) and turns the rest off.</summary>
         public static void SetActive(IReadOnlyList<(string? id, string name)> monitors, bool mirror, bool skipMissing = false)

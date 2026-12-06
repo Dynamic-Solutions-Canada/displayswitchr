@@ -16,6 +16,7 @@ var scenarios = new List<(string Name, Action<string> Body)>
     ("zero setups is a valid saved state, not an unreadable file", ZeroSetups),
     ("the two-state file becomes a default Desk setup and a hub-triggered TV setup", TwoStateFile),
     ("a setup with no hub that isn't the default becomes pick-only (version 2)", HublessSetupsBecomePickOnly),
+    ("keyboard shortcuts keep 'default' (absent) apart from 'removed' when saved and loaded", ShortcutsRoundTrip),
     ("a file that isn't JSON is kept as .bad and defaults are written", NotJson),
     ("a JSON file of another shape is kept as .bad", OtherShape),
     ("a current file loads without a backup", CurrentVersion),
@@ -123,6 +124,30 @@ void HublessSetupsBecomePickOnly(string path)
     Check(s.Setups[1].UsesHubs && !s.Setups[2].UsesHubs && !s.Setups[3].UsesHubs, "only the hub setup switches on its hub");
     Check(s.HasHubSetups, "the settings still have a hub setup");
     Check(FileVersion(path) == SettingsMigrations.Steps.Count, "the file carries the current schema version");
+}
+
+void ShortcutsRoundTrip(string path)
+{
+    File.WriteAllText(path, """
+        {
+          "SchemaVersion": 2,
+          "KeyboardShortcuts": true,
+          "NextShortcut": { "Modifiers": 0, "Key": 0 },
+          "Setups": [
+            { "Id": "desk", "Name": "Desk", "IsDefault": true, "Shortcut": { "Modifiers": 7, "Key": 68 } },
+            { "Id": "tv", "Name": "TV", "ManualOnly": true }
+          ]
+        }
+        """);
+    var store = Store(path);
+    store.Load();
+
+    var s = store.Load().Settings;
+    Check(s.KeyboardShortcuts, "shortcuts stay on");
+    Check(s.NextShortcut == new WinUIAppKit.Shortcuts.Shortcut(0, 0), "a removed shortcut stays removed");
+    Check(s.PreviousShortcut == null, "an absent shortcut stays absent, following the default");
+    Check(s.Setups[0].Shortcut == new WinUIAppKit.Shortcuts.Shortcut(7, 68), "a setup's recorded shortcut is kept");
+    Check(s.Setups[1].Shortcut == null, "a setup without one keeps following its position's default");
 }
 
 void FalseStaysFalse(string path)

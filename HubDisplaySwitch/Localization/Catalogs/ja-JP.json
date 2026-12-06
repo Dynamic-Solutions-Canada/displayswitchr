@@ -110,5 +110,16 @@
   "Pick it from the tray or Home Assistant.": "通知領域のアイコンまたは Home Assistant から選びます。",
   "When one of these USB hubs is connected": "これらの USB ハブのいずれかが接続されたとき",
   "When no hub setup is active (default)": "ハブの構成が有効でないとき（既定）",
-  "No setup is the default, so unplugging a hub leaves the screens as they are.": "既定の構成がないため、ハブを外しても画面はそのままになります。"
+  "No setup is the default, so unplugging a hub leaves the screens as they are.": "既定の構成がないため、ハブを外しても画面はそのままになります。",
+  "Keyboard shortcuts": "キーボード ショートカット",
+  "Switch setups with keyboard shortcuts": "キーボード ショートカットで構成を切り替える",
+  "Next setup": "次の構成",
+  "Previous setup": "前の構成",
+  "Switch setups from any app. While this is on, other apps don't get these keys.": "どのアプリからでも構成を切り替えられます。オンの間は、ほかのアプリにこれらのキーは届きません。",
+  "Another app is already using one of these shortcuts, so it doesn't reach DisplaySwitchr. Choose a different one here.": "別のアプリがこれらのショートカットのいずれかを使っているため、DisplaySwitchr に届きません。ここで別の組み合わせを選んでください。",
+  "Next and previous go through your setups in list order. Each setup's own shortcut is on its page.": "次と前は、構成を一覧の順に切り替えます。各構成のショートカットは、その構成のページにあります。",
+  "Keyboard shortcut": "キーボード ショートカット",
+  "Keyboard shortcuts are off. Turn them on in Settings to use this one.": "キーボード ショートカットはオフです。使うには設定でオンにしてください。",
+  "Another app is already using this shortcut, so it doesn't reach DisplaySwitchr.": "別のアプリがこのショートカットを使っているため、DisplaySwitchr に届きません。",
+  "Switched by keyboard shortcut": "キーボード ショートカットで切り替え"
 }

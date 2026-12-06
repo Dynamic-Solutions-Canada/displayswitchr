@@ -6,6 +6,15 @@ namespace HubDisplaySwitch.Services;
 public sealed record MonitorInfo(string Id, string Name, bool Active);
 
 /// <summary>
+/// What Windows reports for one connected display: used to log what a display offered, and to notice when
+/// one wakes up or starts offering different modes. Every size and rate is 0 while the display is off.
+/// </summary>
+/// <param name="Hz">The current refresh rate.</param>
+/// <param name="MaxHz">The highest refresh rate offered at the current resolution.</param>
+/// <param name="LargestWidth">Width of the largest resolution offered (with <paramref name="LargestHeight"/>).</param>
+public sealed record DisplayState(string Id, string Name, bool Active, int Width, int Height, int Hz, int MaxHz, int LargestWidth, int LargestHeight);
+
+/// <summary>
 /// Display layout control via the Windows CCD API (QueryDisplayConfig / SetDisplayConfig, the same API Win+P uses)
 /// plus the legacy ChangeDisplaySettingsEx API for refresh rate and primary-display changes.
 /// </summary>
@@ -356,6 +365,57 @@ public static class DisplayConfig
         }
 
         return rates.Reverse().ToList();
+    }
+
+    /// <summary>
+    /// Every connected display with its current mode and what it offers. A TV in standby can still be
+    /// connected but offer fewer modes, so these values show what Windows saw at a given moment.
+    /// </summary>
+    public static List<DisplayState> GetDisplayStates() => GetMonitors().Select(ReadState).ToList();
+
+    /// <summary>Reads one display's current mode and the best modes it offers (zeros when it's off).</summary>
+    static DisplayState ReadState(MonitorInfo monitor)
+    {
+        var off = new DisplayState(monitor.Id, monitor.Name, monitor.Active, 0, 0, 0, 0, 0, 0);
+        if (!monitor.Active)
+        {
+            return off;
+        }
+
+        var gdi = ActiveGdiName(monitor.Id, monitor.Name);
+        var cur = NewDevMode();
+        if (gdi == null || !EnumDisplaySettings(gdi, ENUM_CURRENT_SETTINGS, ref cur))
+        {
+            return off;
+        }
+
+        // Walk the offered modes once: the best rate at the current resolution, and the largest resolution.
+        int maxHz = 0, largestWidth = 0, largestHeight = 0;
+        var dm = NewDevMode();
+        for (int i = 0; EnumDisplaySettings(gdi, i, ref dm); i++)
+        {
+            bool currentSize = dm.dmPelsWidth == cur.dmPelsWidth && dm.dmPelsHeight == cur.dmPelsHeight;
+            if (currentSize && (dm.dmDisplayFlags & 2) == 0 && dm.dmDisplayFrequency > maxHz)
+            {
+                maxHz = dm.dmDisplayFrequency;
+            }
+
+            if ((long)dm.dmPelsWidth * dm.dmPelsHeight > (long)largestWidth * largestHeight)
+            {
+                largestWidth = dm.dmPelsWidth;
+                largestHeight = dm.dmPelsHeight;
+            }
+        }
+
+        return off with
+        {
+            Width = cur.dmPelsWidth,
+            Height = cur.dmPelsHeight,
+            Hz = cur.dmDisplayFrequency,
+            MaxHz = maxHz,
+            LargestWidth = largestWidth,
+            LargestHeight = largestHeight,
+        };
     }
 
     /// <summary>Current refresh rate of an active monitor, or 0.</summary>

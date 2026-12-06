@@ -13,7 +13,7 @@ public static class SwitchReason
 {
     public const string Manual = "Switched manually", AppStarted = "App started", HubConnected = "Hub connected",
                         HubDisconnected = "Hub disconnected", PreviousSetup = "Hub disconnected · previous setup",
-                        HomeAssistant = "Switched from Home Assistant";
+                        HomeAssistant = "Switched from Home Assistant", Shortcut = "Switched by keyboard shortcut";
 }
 
 /// <summary>
@@ -22,6 +22,8 @@ public static class SwitchReason
 ///                ─► Background: keep re-checking refresh/audio quietly for ~30 s.
 /// Rules: the most recently connected hub's setup wins; when its hub goes, fall back to the previous
 /// still-connected hub's setup, then the default setup. At startup, setups higher in the list win.
+/// When a display wakes up or starts offering different modes later (a TV turned on hours after the switch),
+/// the active setup's refresh rates and audio are re-checked the same quiet way.
 /// Runs on the UI thread (DispatcherQueue timers). Reads settings live from <see cref="SettingsManager.Current"/>.
 /// </summary>
 public sealed class SwitchEngine : IDisposable
@@ -41,6 +43,13 @@ public sealed class SwitchEngine : IDisposable
     readonly UsbDevices? _usb;
     readonly DispatcherQueueTimer _debounce;
     readonly DispatcherQueueTimer _step;
+    readonly DispatcherQueueTimer _displayCheck;
+
+    /// <summary>
+    /// The last displays seen, without their current refresh rates (see <see cref="DisplaySignature"/>).
+    /// Null until the first read. A change means a display was connected, woke up or now offers other modes.
+    /// </summary>
+    string? _displaySignature;
 
     /// <summary>Setup id → when its hub was connected (for "last connected wins").</summary>
     readonly Dictionary<string, DateTime> _connectedAt = new();
@@ -48,6 +57,9 @@ public sealed class SwitchEngine : IDisposable
 
     enum Phase { Idle, Apply, WaitForDisplay, Settle, Background }
     Phase _phase = Phase.Idle;
+
+    /// <summary>True while Windows shows the lock screen; only for the log (switching still happens).</summary>
+    bool _locked;
     Setup? _target;
     string _reason = "";
     int _attempts, _ticks, _stable;
@@ -58,6 +70,8 @@ public sealed class SwitchEngine : IDisposable
     const int DisplayRetryMs = 2500, DisplayRetries = 24;  // wait up to ~60 s for a TV to wake
     const int SettleMs = 1500, SettleStable = 2, SettleMaxTicks = 20;
     const int BackgroundMs = 3000, BackgroundTicks = 10, BackgroundStable = 4;
+    // Display notices come in bursts (a TV turning on disconnects and reconnects within ~4 s), so wait for quiet.
+    const int DisplayCheckDelayMs = 2000;
 
     public SwitchEngine(DispatcherQueue dispatcher)
     {
@@ -70,15 +84,160 @@ public sealed class SwitchEngine : IDisposable
         _step = dispatcher.CreateTimer();
         _step.Tick += (_, _) => Step();
 
+        _displayCheck = dispatcher.CreateTimer();
+        _displayCheck.Interval = TimeSpan.FromMilliseconds(DisplayCheckDelayMs);
+        _displayCheck.IsRepeating = false;
+        _displayCheck.Tick += (_, _) => CheckDisplays();
+
         try
         {
             _usb = new UsbDevices();
-            _usb.Changed += () => _dispatcher.TryEnqueue(() => { _debounce.Stop(); _debounce.Start(); });
+            // Any device change: a hub may have come or gone, and a display connecting is a device change too.
+            _usb.Changed += () => _dispatcher.TryEnqueue(() =>
+            {
+                _debounce.Stop();
+                _debounce.Start();
+                DisplaysChanged();
+            });
         }
         catch (Exception ex) { Logger.Error(ex, "Couldn't watch USB devices"); }
     }
 
-    public void Start() => CheckHubs(initial: true);
+    public void Start()
+    {
+        RecordDisplays("Displays at start");
+        CheckHubs(initial: true);
+    }
+
+    // ---- session lock --------------------------------------------------------------------------
+    /// <summary>
+    /// Call when Windows locks or unlocks the session. Logged with the displays, and switches made while
+    /// locked say so, so a sign-in screen that comes up without its PIN box can be matched with a switch.
+    /// </summary>
+    public void SessionLockChanged(bool locked)
+    {
+        _locked = locked;
+        var states = ReadDisplays();
+        string displays = states == null ? "unknown" : DescribeDisplays(states, Active);
+        Logger.Info(locked ? "PC locked; displays: {Displays}" : "PC unlocked; displays: {Displays}", displays);
+    }
+
+    // ---- displays waking up --------------------------------------------------------------------
+    /// <summary>
+    /// Call when Windows reports a display or device change. After the burst settles, the displays are read
+    /// again; if one was connected, woke up or offers other modes, the active setup is re-checked.
+    /// </summary>
+    public void DisplaysChanged()
+    {
+        _displayCheck.Stop();
+        _displayCheck.Start();
+    }
+
+    /// <summary>
+    /// Compares the displays with the last read. A change in which displays are connected or on, their
+    /// resolution or the modes they offer re-checks the active setup's refresh rates and audio. The current
+    /// refresh rate is left out of the comparison, so a rate changed by hand stays until a display changes.
+    /// </summary>
+    void CheckDisplays()
+    {
+        var states = ReadDisplays();
+        if (states == null)
+        {
+            return;
+        }
+
+        string signature = DisplaySignature(states);
+        if (signature == _displaySignature)
+        {
+            return;
+        }
+
+        // Always keep the latest reading, so the app's own switches never look like a change later.
+        _displaySignature = signature;
+        Logger.Info("Displays changed: {Displays}", DescribeDisplays(states, Active));
+
+        var setup = Active;
+        if (setup == null || IsSwitching)
+        {
+            return;   // a switch in progress settles the displays itself
+        }
+
+        if (Settings.Paused)
+        {
+            Logger.Info("Paused; not re-checking '{Setup}'", setup.Name);
+            return;
+        }
+
+        Recheck(setup);
+    }
+
+    /// <summary>Runs the quiet background checks again for a setup that is already in place.</summary>
+    void Recheck(Setup setup)
+    {
+        Logger.Info("Re-checking refresh rates and audio for '{Setup}'", setup.Name);
+        _target = setup;
+        _outDone = setup.AudioName.Length == 0;
+        _micDone = setup.MicName.Length == 0;
+        Go(Phase.Background, BackgroundMs);
+        StateChanged?.Invoke();
+    }
+
+    /// <summary>Reads the displays and logs them with <paramref name="context"/>; the reading becomes the baseline.</summary>
+    void RecordDisplays(string context)
+    {
+        var states = ReadDisplays();
+        if (states == null)
+        {
+            return;
+        }
+
+        _displaySignature = DisplaySignature(states);
+        Logger.Info("{Context}: {Displays}", context, DescribeDisplays(states, Active ?? _target));
+    }
+
+    static List<DisplayState>? ReadDisplays()
+    {
+        try
+        {
+            return DisplayConfig.GetDisplayStates();
+        }
+        catch (Exception ex)
+        {
+            Logger.Warn(ex, "Couldn't read the displays");
+            return null;
+        }
+    }
+
+    /// <summary>Everything about the displays that a wake-up or mode change alters, except the current refresh rate.</summary>
+    static string DisplaySignature(IEnumerable<DisplayState> states) =>
+        string.Join(";", states
+            .OrderBy(d => d.Id, StringComparer.OrdinalIgnoreCase)
+            .Select(d => $"{d.Id}|{d.Active}|{d.Width}x{d.Height}|{d.MaxHz}|{d.LargestWidth}x{d.LargestHeight}"));
+
+    /// <summary>
+    /// A log line such as "LG TV: on, 3840x2160 at 60 Hz (offers up to 120 Hz, largest 4096x2160) · BenQ: connected, off",
+    /// plus any of the setup's displays that Windows doesn't report at all.
+    /// </summary>
+    static string DescribeDisplays(List<DisplayState> states, Setup? setup)
+    {
+        var parts = states.Select(d => d.Active
+            ? $"{d.Name}: on, {d.Width}x{d.Height} at {d.Hz} Hz (offers up to {d.MaxHz} Hz, largest {d.LargestWidth}x{d.LargestHeight})"
+            : $"{d.Name}: connected, off").ToList();
+
+        if (setup != null)
+        {
+            foreach (var missing in setup.Displays.Where(d => !states.Any(s => IsSameDisplay(s, d))))
+            {
+                parts.Add($"{missing.Name}: not detected");
+            }
+        }
+
+        return parts.Count == 0 ? "none" : string.Join(" · ", parts);
+    }
+
+    static bool IsSameDisplay(DisplayState state, DisplayRef display) =>
+        (display.Id.Length > 0 && display.Id.Equals(state.Id, StringComparison.OrdinalIgnoreCase))
+        || display.Name.Equals(state.Name, StringComparison.OrdinalIgnoreCase);
 
     // ---- hubs ----------------------------------------------------------------------------------
     public bool IsHubConnected(Setup s) => _connectedAt.ContainsKey(s.Id);
@@ -117,23 +276,39 @@ public sealed class SwitchEngine : IDisposable
             _desiredId = desired?.Id;
             Logger.Info("Start: hubs connected for [{Hubs}]; setup = {Setup}",
                 string.Join(", ", hubSetups.Where(IsHubConnected).Select(s => s.Name)), desired?.Name ?? "(none)");
+            bool mayApply = desired != null && Settings.ApplyOnStart && !Settings.Paused;
             if (hubSetups.Count == 0)
             {
                 // Nothing switches automatically, so the screens stay as they are: only work out which setup they
-                // already match, so the flyout and Home Assistant show it.
+                // already match, so the flyout and Home Assistant show it, and give that one the quiet re-checks.
                 Active = Settings.Setups.FirstOrDefault(IsAlreadyApplied);
                 Logger.Info("Start: no setup uses a hub; leaving the screens as they are (matches {Setup})", Active?.Name ?? "no setup");
+                if (Active != null)
+                {
+                    Recheck(Active);
+                }
             }
-            else if (desired != null && Settings.ApplyOnStart && !Settings.Paused && !IsAlreadyApplied(desired))
+            else if (mayApply && !IsAlreadyApplied(desired!))
             {
-                Apply(desired, SwitchReason.AppStarted);
+                Apply(desired!, SwitchReason.AppStarted);
             }
             else
             {
                 Active ??= desired;
-                if (desired != null)
+                if (desired == null)
                 {
+                    // No setup at all; nothing to log.
+                }
+                else if (!mayApply)
+                {
+                    Logger.Info("Not applying '{Setup}' at start (switching on start is off, or paused)", desired.Name);
+                }
+                else
+                {
+                    // In place, but after a restart a TV can still be settling on its modes (or come back at
+                    // Windows' saved 60 Hz), so run the quiet background checks once without a popup or switch.
                     Logger.Info("'{Setup}' is already in place; nothing to switch", desired.Name);
+                    Recheck(desired);
                 }
             }
         }
@@ -250,6 +425,11 @@ public sealed class SwitchEngine : IDisposable
     /// <param name="reason">One of <see cref="SwitchReason"/>.</param>
     public void Apply(Setup setup, string reason)
     {
+        if (_locked)
+        {
+            Logger.Info("Switching to '{Setup}' while the PC is locked", setup.Name);
+        }
+
         _target = setup;
         Active = setup;
         _reason = reason;
@@ -311,6 +491,7 @@ public sealed class SwitchEngine : IDisposable
                         _ => ex.Message,   // a Windows error code; not worth translating
                     };
                     Show(UiText.Format("Couldn't switch to {{setup}}", ("setup", s.Name)), detail, OsdState.Error);
+                    RecordDisplays("Displays after the failed switch");
                     Finish();
                 }
                 break;
@@ -350,6 +531,7 @@ public sealed class SwitchEngine : IDisposable
                         }
 
                         Show(s.Name, Summary(s), OsdState.Done);
+                        RecordDisplays($"'{s.Name}' set up");
                         Go(Phase.Background, BackgroundMs);
                         StateChanged?.Invoke();
                     }
@@ -373,6 +555,7 @@ public sealed class SwitchEngine : IDisposable
 
                     if (_ticks >= BackgroundTicks || (_stable >= BackgroundStable && AudioDone))
                     {
+                        RecordDisplays($"'{s.Name}' settled");
                         Finish();
                     }
 
@@ -429,12 +612,12 @@ public sealed class SwitchEngine : IDisposable
     string? AudioPass(Setup s, bool quiet)
     {
         var parts = new List<string>();
-        if (!_outDone && TrySet(AudioFlow.Output, s.AudioId, s.AudioName, ref _outDone))
+        if (!_outDone && TrySet(AudioFlow.Output, s.AudioId, s.AudioName, quiet, ref _outDone))
         {
             parts.Add(UiText.Format("Audio: {{device}}", ("device", ShortAudio(s.AudioName))));
         }
 
-        if (!_micDone && TrySet(AudioFlow.Input, s.MicId, s.MicName, ref _micDone))
+        if (!_micDone && TrySet(AudioFlow.Input, s.MicId, s.MicName, quiet, ref _micDone))
         {
             parts.Add(UiText.Format("Mic: {{device}}", ("device", ShortAudio(s.MicName))));
         }
@@ -442,8 +625,11 @@ public sealed class SwitchEngine : IDisposable
         return parts.Count == 0 ? null : string.Join("  ·  ", parts);
     }
 
-    /// <summary>Returns true if it changed the default device. Sets <paramref name="done"/> once nothing is left to do.</summary>
-    bool TrySet(AudioFlow flow, string id, string name, ref bool done)
+    /// <summary>
+    /// Returns true if it changed the default device. Sets <paramref name="done"/> once nothing is left to do.
+    /// <paramref name="quiet"/> (background checks) skips the "not found" warning, which re-checks would repeat.
+    /// </summary>
+    bool TrySet(AudioFlow flow, string id, string name, bool quiet, ref bool done)
     {
         if (name.Length == 0) { done = true; return false; }
         try
@@ -457,7 +643,7 @@ public sealed class SwitchEngine : IDisposable
                 case AudioResult.AlreadySet:
                     done = true;
                     return false;
-                case AudioResult.NotFound when _ticks == 1:
+                case AudioResult.NotFound when _ticks == 1 && !quiet:
                     Logger.Warn("{Flow} device '{Device}' not found", flow, name);
                     return false;
                 default:
@@ -518,6 +704,7 @@ public sealed class SwitchEngine : IDisposable
     public void Dispose()
     {
         _step.Stop();
+        _displayCheck.Stop();
         _debounce.Stop();
         _usb?.Dispose();
     }

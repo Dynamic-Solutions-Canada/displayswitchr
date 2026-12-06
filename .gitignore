@@ -378,6 +378,7 @@ FodyWeavers.xsd
 /.artifacts/
 /.windows-build/
 /.worktrees/
+/.claude/worktrees/
 .secrets/
 .aws/
 .env

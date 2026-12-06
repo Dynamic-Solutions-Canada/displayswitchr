@@ -110,5 +110,16 @@
   "Pick it from the tray or Home Assistant.": "从托盘图标或 Home Assistant 选择。",
   "When one of these USB hubs is connected": "连接了以下任一 USB 集线器时",
   "When no hub setup is active (default)": "没有集线器方案处于活动状态时（默认）",
-  "No setup is the default, so unplugging a hub leaves the screens as they are.": "没有默认方案，因此拔下集线器时屏幕会保持不变。"
+  "No setup is the default, so unplugging a hub leaves the screens as they are.": "没有默认方案，因此拔下集线器时屏幕会保持不变。",
+  "Keyboard shortcuts": "键盘快捷键",
+  "Switch setups with keyboard shortcuts": "使用键盘快捷键切换方案",
+  "Next setup": "下一个方案",
+  "Previous setup": "上一个方案",
+  "Switch setups from any app. While this is on, other apps don't get these keys.": "可在任何应用中切换方案。开启期间，其他应用不会收到这些按键。",
+  "Another app is already using one of these shortcuts, so it doesn't reach DisplaySwitchr. Choose a different one here.": "另一个应用已在使用其中一个快捷键，因此 DisplaySwitchr 收不到它。请在此选择其他组合。",
+  "Next and previous go through your setups in list order. Each setup's own shortcut is on its page.": "“下一个”和“上一个”按列表顺序切换方案。每个方案自己的快捷键在其页面上。",
+  "Keyboard shortcut": "键盘快捷键",
+  "Keyboard shortcuts are off. Turn them on in Settings to use this one.": "键盘快捷键已关闭。请在设置中开启以使用此快捷键。",
+  "Another app is already using this shortcut, so it doesn't reach DisplaySwitchr.": "另一个应用已在使用此快捷键，因此 DisplaySwitchr 收不到它。",
+  "Switched by keyboard shortcut": "通过键盘快捷键切换"
 }

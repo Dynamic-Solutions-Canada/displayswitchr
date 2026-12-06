@@ -110,5 +110,16 @@
   "Pick it from the tray or Home Assistant.": "Pick it from the tray or Home Assistant.",
   "When one of these USB hubs is connected": "When one of these USB hubs is connected",
   "When no hub setup is active (default)": "When no hub setup is active (default)",
-  "No setup is the default, so unplugging a hub leaves the screens as they are.": "No setup is the default, so unplugging a hub leaves the screens as they are."
+  "No setup is the default, so unplugging a hub leaves the screens as they are.": "No setup is the default, so unplugging a hub leaves the screens as they are.",
+  "Keyboard shortcuts": "Keyboard shortcuts",
+  "Switch setups with keyboard shortcuts": "Switch setups with keyboard shortcuts",
+  "Next setup": "Next setup",
+  "Previous setup": "Previous setup",
+  "Switch setups from any app. While this is on, other apps don't get these keys.": "Switch setups from any app. While this is on, other apps don't get these keys.",
+  "Another app is already using one of these shortcuts, so it doesn't reach DisplaySwitchr. Choose a different one here.": "Another app is already using one of these shortcuts, so it doesn't reach DisplaySwitchr. Choose a different one here.",
+  "Next and previous go through your setups in list order. Each setup's own shortcut is on its page.": "Next and previous go through your setups in list order. Each setup's own shortcut is on its page.",
+  "Keyboard shortcut": "Keyboard shortcut",
+  "Keyboard shortcuts are off. Turn them on in Settings to use this one.": "Keyboard shortcuts are off. Turn them on in Settings to use this one.",
+  "Another app is already using this shortcut, so it doesn't reach DisplaySwitchr.": "Another app is already using this shortcut, so it doesn't reach DisplaySwitchr.",
+  "Switched by keyboard shortcut": "Switched by keyboard shortcut"
 }

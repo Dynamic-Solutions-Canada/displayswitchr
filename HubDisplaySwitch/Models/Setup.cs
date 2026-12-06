@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using WinUIAppKit.Shortcuts;
 
 namespace HubDisplaySwitch.Models;
 
@@ -39,6 +40,13 @@ public sealed class Setup
     public bool ManualOnly { get; set; }
 
     public List<HubRef> Hubs { get; set; } = new();
+
+    /// <summary>
+    /// The keyboard shortcut that switches to this setup (Settings, Keyboard shortcuts): null follows the default for
+    /// its position in the list (<see cref="Services.SetupShortcuts.DefaultForPosition"/>), and
+    /// <see cref="Services.SetupShortcuts.None"/> means the user removed it.
+    /// </summary>
+    public Shortcut? Shortcut { get; set; }
 
     /// <summary>True when connecting or disconnecting one of its hubs can switch to this setup.</summary>
     [JsonIgnore]

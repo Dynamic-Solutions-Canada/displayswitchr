@@ -9,6 +9,7 @@ using HubDisplaySwitch.Policy.Tests;
 using HubDisplaySwitch.Services;
 using HubDisplaySwitch.Services.HomeAssistant;
 using Microsoft.UI.Dispatching;
+using WinUIAppKit.Shortcuts;
 
 // Device ids. A PnP id is "USB\VID_xxxx&PID_xxxx\<port path>"; the first two parts identify the model.
 const string CouchHub = @"USB\VID_1A40&PID_0101\6&1&0&2";
@@ -18,12 +19,21 @@ const string Mouse = @"USB\VID_046D&PID_C52B\5&3&0&3";
 
 var scenarios = new List<(string Name, Action Body)>
 {
+    // Keyboard shortcuts
+    ("by default, setups get Ctrl+Alt+Shift+1 to 9 by position, plus next and previous", ShortcutDefaults),
+    ("a recorded shortcut wins, and a default that repeats it is dropped", ShortcutRecordedWins),
+    ("a removed shortcut, and setups past the ninth, get none", ShortcutRemovedAndPastNine),
+    ("reordering setups moves their default shortcuts", ShortcutDefaultsFollowOrder),
+    ("next and previous wrap around, and start at the ends with no setup shown", ShortcutStep),
+    ("a recorder's value saves as null for the default and None when removed", ShortcutSavedForm),
+
     // Startup
     ("with no hub connected, the app starts on the default setup", StartsOnDefault),
     ("at startup, the setup higher in the list wins when several hubs are connected", StartupListOrderWins),
     ("nothing switches at startup when the setup is already in place", StartupAlreadyApplied),
     ("with switching on start off, the app starts without switching", StartupApplyOff),
     ("with no setup using a hub, the app starts without switching and shows the setup already in place", StartupWithoutHubSetups),
+    ("a display that settles on its modes just after startup gets its full rate", StartupRechecksRefresh),
 
     // Hubs connecting and disconnecting
     ("connecting a hub switches to its setup", HubConnectSwitches),
@@ -49,6 +59,14 @@ var scenarios = new List<(string Name, Action Body)>
     ("a setup with no displays ends in an error", NoDisplaysChosen),
     ("HDMI audio that appears after the display is still made the default", LateAudioIsSet),
     ("a TV that drops back to 60 Hz is corrected afterwards", RefreshRestoredInBackground),
+
+    // Displays waking up after the switch
+    ("a TV that offered only 60 Hz while off is set to 120 Hz when it's turned on", RefreshFixedWhenDisplayWakes),
+    ("a refresh rate changed by hand stays until a display changes", ManualRefreshKept),
+    ("an unrelated USB device doesn't re-check the displays", UnrelatedUsbDoesNotRecheck),
+    ("a switch doesn't re-check its own display changes", SwitchDoesNotRecheckItself),
+    ("while paused, a display waking up isn't re-checked", PausedDoesNotRecheck),
+    ("a switch while the PC is locked still happens, and the log says it was locked", SwitchWhileLockedIsLogged),
     ("with the popup turned off, switching shows nothing", PopupOff),
 
     // Home Assistant's "Setup" select
@@ -128,6 +146,68 @@ void HomeAssistantRelistOnlyOnListChange()
 
 // ── Scenarios: startup ──────────────────────────────────────────────────
 
+// ── Scenarios: keyboard shortcuts ───────────────────────────────────
+
+static List<Setup> NamedSetups(int count) =>
+    Enumerable.Range(1, count).Select(i => new Setup { Id = "s" + i, Name = "Setup " + i }).ToList();
+
+static Shortcut Cas(char key) => new(Shortcut.Control | Shortcut.Alt | Shortcut.Shift, key);
+
+void ShortcutDefaults()
+{
+    var setups = NamedSetups(3);
+    var map = SetupShortcuts.Effective(setups, null, null);
+    Check(map["setup:s1"] == Cas('1') && map["setup:s3"] == Cas('3'), "setups 1 and 3 get Ctrl+Alt+Shift+1 and 3");
+    Check(map[SetupShortcuts.Next] == SetupShortcuts.DefaultNext && map[SetupShortcuts.Previous] == SetupShortcuts.DefaultPrevious, "next and previous get ] and [");
+    Check(map.Count == 5, "nothing else is registered");
+}
+
+void ShortcutRecordedWins()
+{
+    var setups = NamedSetups(2);
+    setups[0].Shortcut = Cas('2');   // the first setup takes the second's default
+    var map = SetupShortcuts.Effective(setups, null, null);
+    Check(map["setup:s1"] == Cas('2'), "the recorded shortcut is registered");
+    Check(!map.ContainsKey("setup:s2"), "the second setup's default, now taken, is dropped instead of registered twice");
+}
+
+void ShortcutRemovedAndPastNine()
+{
+    var setups = NamedSetups(11);
+    setups[0].Shortcut = SetupShortcuts.None;
+    var map = SetupShortcuts.Effective(setups, SetupShortcuts.None, null);
+    Check(!map.ContainsKey("setup:s1") && !map.ContainsKey(SetupShortcuts.Next), "removed shortcuts aren't registered");
+    Check(map.ContainsKey("setup:s9") && !map.ContainsKey("setup:s10"), "the ninth setup has a default and the tenth none");
+    setups[10].Shortcut = Cas('Z');
+    Check(SetupShortcuts.Effective(setups, null, null)["setup:s11"] == Cas('Z'), "a setup past the ninth can have its own");
+}
+
+void ShortcutDefaultsFollowOrder()
+{
+    var setups = NamedSetups(2);
+    (setups[0], setups[1]) = (setups[1], setups[0]);
+    var map = SetupShortcuts.Effective(setups, null, null);
+    Check(map["setup:s2"] == Cas('1') && map["setup:s1"] == Cas('2'), "after a swap, each default follows the new position");
+}
+
+void ShortcutStep()
+{
+    var setups = NamedSetups(3);
+    Check(SetupShortcuts.Step(setups, setups[2], +1) == setups[0], "next after the last is the first");
+    Check(SetupShortcuts.Step(setups, setups[0], -1) == setups[2], "previous before the first is the last");
+    Check(SetupShortcuts.Step(setups, null, +1) == setups[0] && SetupShortcuts.Step(setups, null, -1) == setups[2], "with nothing shown, next starts at the first and previous at the last");
+    Check(SetupShortcuts.Step([], null, +1) == null, "no setups, no target");
+}
+
+void ShortcutSavedForm()
+{
+    var fallback = Cas('1');
+    Check(SetupShortcuts.Saved(fallback, fallback) == null, "the default saves as null, so it keeps following the position");
+    Check(SetupShortcuts.Saved(null, fallback) == SetupShortcuts.None, "removed saves as None");
+    Check(SetupShortcuts.Saved(null, null) == null, "nothing past the ninth stays null");
+    Check(SetupShortcuts.Shown(null, fallback) == fallback && SetupShortcuts.Shown(SetupShortcuts.None, fallback) == null, "null shows the default and None shows nothing");
+}
+
 void StartsOnDefault()
 {
     var world = new World();
@@ -192,6 +272,29 @@ void StartupWithoutHubSetups()
     Check(DisplayConfig.Calls.Count == 0, "the layout was left alone");
     Check(world.Popups.Count == 0, "no popup was shown");
     Check(world.Engine.Active?.Name == "Couch", "the setup already in place (Couch) is recorded as active");
+}
+
+void StartupRechecksRefresh()
+{
+    // After a restart the TV is already the only display, at 60 Hz, and offers nothing higher yet.
+    UsbDevices.Present.Add(new UsbDevice(CouchHub, "Couch hub"));
+    var world = new World();
+    var tv = World.Screen("LG TV");
+    tv.Active = true;
+    tv.Rates = new[] { 60 };
+    DisplayConfig.PrimaryId = tv.Id;
+    AudioDevices.Defaults[AudioFlow.Output] = "tv-audio";
+
+    world.Engine.Start();
+    Check(DisplayConfig.Calls.Count == 0, "the layout was left alone");
+
+    // A few seconds later it offers 120 Hz, without Windows reporting a display change.
+    world.Queue.Advance(4_000);
+    tv.Rates = new[] { 60, 120 };
+    world.RunSequence();
+
+    Check(tv.Hz == 120, "the startup re-check set the TV to 120 Hz");
+    Check(DisplayConfig.Calls.Count == 0, "it didn't switch the layout");
 }
 
 void StartupApplyOff()
@@ -458,6 +561,96 @@ void RefreshRestoredInBackground()
     Check(world.Popups.Any(p => p.Subtitle.StartsWith("Refresh rate restored")), "the popup said the rate was restored");
 }
 
+void RefreshFixedWhenDisplayWakes()
+{
+    var world = World.StartedOnDesk();
+    var tv = World.Screen("LG TV");
+    tv.Rates = new[] { 60 };   // off in deep standby: Windows still sees it, with only basic modes
+    world.Plug(CouchHub);
+    Check(tv.Active && tv.Hz == 60, "while off, the TV could only be set to 60 Hz");
+
+    // Turned on hours later: it offers 120 Hz again and Windows reports a display change.
+    world.Popups.Clear();
+    tv.Rates = new[] { 60, 120 };
+    world.Engine.DisplaysChanged();
+    world.RunSequence();
+
+    Check(tv.Hz == 120, "the TV was set to 120 Hz once it offered it");
+    Check(world.Popups.Any(p => p.Subtitle.StartsWith("Refresh rate restored")), "the popup said the rate was restored");
+}
+
+void ManualRefreshKept()
+{
+    var world = World.StartedOnDesk();
+    world.Plug(CouchHub);
+    var tv = World.Screen("LG TV");
+    Check(tv.Hz == 120, "the switch set the TV to 120 Hz");
+
+    // The user picks 60 Hz in Windows' settings, which raises a display change.
+    tv.Hz = 60;
+    world.Engine.DisplaysChanged();
+    world.RunSequence();
+
+    Check(tv.Hz == 60, "the rate chosen by hand was kept");
+    Check(!Rechecked(), "nothing was re-checked");
+}
+
+void UnrelatedUsbDoesNotRecheck()
+{
+    var world = World.StartedOnDesk();
+    world.Plug(CouchHub);
+    var tv = World.Screen("LG TV");
+    tv.Hz = 60;   // chosen by hand
+
+    world.Plug(Mouse);
+
+    Check(tv.Hz == 60, "the rate chosen by hand was kept");
+    Check(!Rechecked(), "nothing was re-checked");
+}
+
+void SwitchDoesNotRecheckItself()
+{
+    var world = World.StartedOnDesk();
+    world.Plug(CouchHub);   // the USB notice also schedules a display check while the switch runs
+    world.Engine.DisplaysChanged();   // the switch's own display change arriving afterwards
+    world.RunSequence();
+
+    Check(world.Engine.Active?.Name == "Couch", "it switched");
+    Check(!Rechecked(), "the switch's own display changes didn't start a re-check");
+}
+
+void PausedDoesNotRecheck()
+{
+    var world = World.StartedOnDesk();
+    var tv = World.Screen("LG TV");
+    tv.Rates = new[] { 60 };
+    world.Plug(CouchHub);
+    world.Engine.SetPaused(true);
+
+    tv.Rates = new[] { 60, 120 };
+    world.Engine.DisplaysChanged();
+    world.RunSequence();
+
+    Check(tv.Hz == 60, "nothing changed while paused");
+    Check(!Rechecked(), "nothing was re-checked");
+}
+
+void SwitchWhileLockedIsLogged()
+{
+    var world = World.StartedOnDesk();
+    world.Engine.SessionLockChanged(locked: true);
+    world.Plug(CouchHub);
+
+    Check(world.Engine.Active?.Name == "Couch", "it switched while locked");
+    Check(NLog.Logger.Lines.Any(l => l.StartsWith("INFO PC locked")), "the lock was logged");
+    Check(NLog.Logger.Lines.Any(l => l.Contains("while the PC is locked")), "the switch was logged as made while locked");
+
+    world.Engine.SessionLockChanged(locked: false);
+    NLog.Logger.Lines.Clear();
+    world.Unplug(CouchHub);
+    Check(!NLog.Logger.Lines.Any(l => l.Contains("while the PC is locked")), "a switch after unlocking isn't marked as locked");
+}
+
 void PopupOff()
 {
     var world = World.StartedOnDesk();
@@ -470,6 +663,9 @@ void PopupOff()
 }
 
 // ── Helpers ─────────────────────────────────────────────────────────────
+
+/// <summary>True if the engine logged a re-check of the active setup after a display change.</summary>
+static bool Rechecked() => NLog.Logger.Lines.Any(l => l.Contains("Re-checking"));
 
 static void Check(bool condition, string what)
 {

@@ -4,11 +4,14 @@ Checks the switching rules in `SwitchEngine` (see "Behaviour" in [AGENTS.md](../
 
 Covers:
 
-- Startup: the default setup with no hub, list order when several hubs are connected, nothing switched when the setup is already in place, switching on start turned off, and no setup using a hub (screens left alone, the setup already in place recorded).
+- Startup: the default setup with no hub, list order when several hubs are connected, nothing switched when the setup is already in place (but its refresh rates checked again quietly), switching on start turned off, and no setup using a hub (screens left alone, the setup already in place recorded).
 - Hubs: a hub connecting, the newest hub winning, falling back to the previous connected hub's setup and then the default, a hub matched by model on any port or only on its saved port, a default or pick-only setup's hubs never triggering it (a pick-only setup still switches when picked, and making the active hub setup pick-only doesn't switch), and a failed USB query.
 - Manual switches, pausing and editing: a manual switch kept until the desired setup changes, no switching while paused, and editing setups re-ranking hubs without switching.
+- Keyboard shortcuts (`Services/SetupShortcuts.cs`): the defaults by position, a recorded shortcut winning and a repeated default dropped, removed shortcuts and setups past the ninth, defaults following a reorder, next and previous wrapping and starting at the ends, and the saved form (null for the default, None for removed).
 - Home Assistant's "Setup" select (`Services/HomeAssistant/SetupOptions.cs`): setups listed in order and mapped back, repeated and blank names made distinct, and a re-read only when the names or their order change (a setup re-added under the same name just remaps).
 - The switch sequence: waiting for a sleeping TV, giving up on a display that never appears, a setup with no displays, HDMI audio that appears after its display, a TV dropping back to 60 Hz afterwards, and the popup turned off.
+- Displays waking up after a switch: a TV that offered only 60 Hz while off set to its full rate when it's turned on, a rate changed by hand kept, no re-check for an unrelated USB device or for the switch's own display changes, and none while paused.
+- Session locks: a switch while the PC is locked still happens and is logged as made while locked.
 
 Does not prove:
 
