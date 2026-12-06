@@ -34,9 +34,6 @@
 
     <!-- Structured logging; the shared NLog.config is linked by the kit's build targets -->
     <PackageReference Include="NLog" />
-
-    <!-- Encryption for the Home Assistant connection (ESPHome API: X25519, ChaCha20-Poly1305) -->
-    <PackageReference Include="BouncyCastle.Cryptography" />
   </ItemGroup>
 
   <!-- Shared tray/flyout/settings/startup/theme/localization plumbing (submodule) -->
@@ -48,18 +45,12 @@
   <ItemGroup>
     <None Remove="Resources\HubDisplaySwitch.ico" />
     <None Remove="Resources\HubDisplaySwitch.png" />
-    <None Remove="Services\EspHome\LICENSE-windows-bt-proxy-for-ha.txt" />
   </ItemGroup>
   <ItemGroup>
     <Content Include="Resources\HubDisplaySwitch.ico">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
     <Content Include="Resources\HubDisplaySwitch.png">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </Content>
-    <!-- The ESPHome and discovery code adapts windows-bt-proxy-for-ha, whose MIT licence must ship with the app. The
-         kit's notices list only NuGet packages, so the licence ships as its own file beside them. -->
-    <Content Include="Services\EspHome\LICENSE-windows-bt-proxy-for-ha.txt" Link="LICENSE-windows-bt-proxy-for-ha.txt">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
   </ItemGroup>

@@ -21,8 +21,7 @@ This repo follows the shared standards at https://github.com/Dynamic-Solutions-C
 | Displays (CCD `SetDisplayConfig`, `ChangeDisplaySettingsEx`) | `Services/DisplayConfig.cs` |
 | USB presence + change events (WMI) | `Services/UsbDevices.cs`; the device record and hub matching in `Services/UsbDevice.cs` |
 | Default audio device (Core Audio + undocumented `IPolicyConfig`) | `Services/AudioDevices.cs` |
-| Home Assistant control: setups, Auto-switch and switching status as ESPHome entities, the key and device id, mDNS | `Services/HomeAssistant/` (`HomeAssistantBridge` owns the domain policy) |
-| ESPHome native API (protocol only, no WinUI or Windows calls, so it is tested on Linux) | `Services/EspHome/` |
+| Home Assistant control: setups, Auto-switch and switching status as ESPHome entities, and where the pairing is kept | `Services/HomeAssistant/` (`HomeAssistantBridge`, the app's entities and policy, with `SetupOptions`); the connection, encryption, discovery, port and pairing are the kit's `EspHomeHost`, and the Settings row is the kit's `HomeAssistantSetting` |
 | Settings, schema steps, reset | `ViewModels/UserSettings.cs`, `Classes/Settings/SettingsManager.cs` (kit versioned `JsonSettingsStore`), `Classes/Settings/SettingsMigrations.cs` |
 | Shared plumbing: tray, host, dialogs, single instance, startup, theme, chrome, logging, localization | `external/winui-app-kit` submodule, `ProjectReference` in the csproj |
 | UI P/Invoke | kit `WinUIAppKit.Interop.NativeMethods` (via `using static`; an app-side `NativeMethods` must never redeclare a kit name) |
@@ -38,7 +37,7 @@ This repo follows the shared standards at https://github.com/Dynamic-Solutions-C
 - **Switch sequence:** popup, then the layout (retried for about 60 s while a TV wakes), then *Settle* (refresh rates and audio until stable; TV HDMI audio appears after its display), then the Done popup, then *Background* re-checks (TVs often drop back to 60 Hz). Later, when a display connects, wakes up or offers different modes (a TV switched to while off and turned on hours later), the active setup gets the same background re-checks; a rate changed by hand stays until then, and nothing is re-checked while paused. The displays are logged at start, after each switch, on each change and when the PC locks or unlocks; a switch made while locked says so.
 - Windows doesn't allow display changes before sign-in; the sign-in screen uses the last layout.
 - **Keyboard shortcuts** (Settings, off by default, the kit's convention): each setup has one, by default Ctrl+Alt+Shift+1 to 9 by its place in the list (so reordering moves it), plus next and previous setup (Ctrl+Alt+Shift+] and [, wrapping around in list order). A recorded shortcut wins over a default, and a default that repeats one is dropped. A saved null follows the default and `SetupShortcuts.None` means removed. A press is a manual switch.
-- **Home Assistant** (Settings, off by default): the PC appears as an ESPHome device with a Setup select, an Auto-switch switch and a Switching sensor. A pick in Home Assistant is a manual switch (also while the PC is locked); setup edits reach it by making it reconnect. Every connection is encrypted with the key the user pastes into Home Assistant; there is no plaintext mode. Entity names are fixed English, never translated, because Home Assistant builds entity ids from them.
+- **Home Assistant** (Settings, off by default): the PC appears as an ESPHome device with a Setup select, an Auto-switch switch and a Switching sensor. A pick in Home Assistant is a manual switch (also while the PC is locked); setup edits reach it by making it reconnect. Every connection is encrypted with the key the user pastes into Home Assistant; there is no plaintext mode. The app prefers TCP 6720, its port in the family's block (TRAY-12); when another program has it, the kit uses a free port and Home Assistant follows through discovery. Releases before the kit used 6053, and the first start after the update moves to 6720. Entity names are fixed English, never translated, because Home Assistant builds entity ids from them.
 
 ## Conventions and gotchas
 
@@ -62,7 +61,6 @@ Clone with submodules (`git submodule update --init`). Windows commands go throu
 | `npm run install:desktop` | The dev package updates in place and launches | Behaviour; check it in the running app |
 | `npm run package:desktop` | An unsigned Store package builds, with every declared language in one `resources.pri` | Signing; that it runs |
 | `npm test` | Every portable harness under `tests/` passes on Linux: the switching policy and the settings file | Anything needing Windows or real devices |
-| `npm run test:interop` | Home Assistant's own ESPHome client (aioesphomeapi, Docker) works with the app's server | Discovery (mDNS) or anything on Windows; run it after changing `Services/EspHome` |
 | `npm run validate` | The Linux gate: format, gitignore, icon, l10n, listing, notices, screenshot and hero checks, then `npm test` | A Windows compile; also run `verify:desktop` |
 | `npm run format` | Rewrites C# (not `external/`) to the root `.editorconfig`, winui-app-kit's copied unchanged | Behaviour; review the diff |
 

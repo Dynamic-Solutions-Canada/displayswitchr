@@ -64,13 +64,16 @@
     </Application>
   </Applications>
 
-  <!-- Home Assistant control (Settings, off by default) listens on TCP 6053, ESPHome's API port. The rule is added
-       at install so Windows never prompts, and only for private and domain networks, so the port stays closed on
-       networks Windows treats as public. Nothing listens while the setting is off. -->
+  <!-- Home Assistant control (Settings, off by default) listens on TCP 6720, this app's port in the family's block
+       (6720 to 6729, TRAY-12), or on a free port Windows picks when that one is taken, which Home Assistant follows
+       through discovery. The rules are added at install so Windows never prompts, only for this app's executable,
+       and only on private and domain networks, so nothing opens on networks Windows treats as public. Nothing
+       listens while the setting is off. -->
   <Extensions>
     <desktop2:Extension Category="windows.firewallRules">
       <desktop2:FirewallRules Executable="HubDisplaySwitch.exe">
-        <desktop2:Rule Direction="in" IPProtocol="TCP" Profile="domainAndPrivate" LocalPortMin="6053" LocalPortMax="6053" />
+        <desktop2:Rule Direction="in" IPProtocol="TCP" Profile="domainAndPrivate" LocalPortMin="6720" LocalPortMax="6729" />
+        <desktop2:Rule Direction="in" IPProtocol="TCP" Profile="domainAndPrivate" LocalPortMin="49152" LocalPortMax="65535" />
       </desktop2:FirewallRules>
     </desktop2:Extension>
   </Extensions>

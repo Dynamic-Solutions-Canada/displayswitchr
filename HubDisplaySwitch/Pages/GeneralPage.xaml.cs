@@ -1,7 +1,5 @@
-using System.Net.NetworkInformation;
 using HubDisplaySwitch.Classes.Settings;
 using HubDisplaySwitch.Services;
-using HubDisplaySwitch.Services.HomeAssistant;
 using HubDisplaySwitch.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -21,12 +19,6 @@ public sealed partial class GeneralPage : Page
 {
     public UserSettings Settings => SettingsManager.Current;
     private bool _initializing = true;
-
-    /// <summary>The Public networks found by the last check; the warning bar shows while there are any.</summary>
-    private IReadOnlyList<PublicNetwork> _publicNetworks = [];
-
-    /// <summary>The settings window, watched so the network check reruns when the user comes back from Windows Settings.</summary>
-    private Window? _window;
 
     public GeneralPage()
     {
@@ -50,30 +42,27 @@ public sealed partial class GeneralPage : Page
         ResetRow.KeptNote = () => UiText.Get("Your setups are replaced by one default setup for the displays and audio in use now. Start with Windows stays as it is.");
         ResetRow.ResetCompleted += ShowResetSetups;
 
+        // The kit's Home Assistant row applies the switch through the host itself; the page only saves it.
+        HomeAssistantRow.Host = MainWindow.HomeAssistant.Host;
+        HomeAssistantRow.Window = SettingsWindow.GetCurrent();
+        HomeAssistantRow.Header = () => UiText.Get("Let Home Assistant switch setups");
+        HomeAssistantRow.IsOn = Settings.HomeAssistant;
+        HomeAssistantRow.EnabledChanged += on =>
+        {
+            Settings.HomeAssistant = on;
+            SettingsManager.SaveSettings();
+        };
+
         Loaded += (_, _) =>
         {
             ResetRow.Window = SettingsWindow.GetCurrent();
+            HomeAssistantRow.Window ??= SettingsWindow.GetCurrent();
             AutoSwitch.IsOn = !Settings.Paused;
 
             // Switching at start and automatic switching both follow hubs; with no hub setup there is nothing to set.
             var hubOnly = Settings.HasHubSetups ? Visibility.Visible : Visibility.Collapsed;
             AutoSwitch.Visibility = hubOnly;
             ApplyOnStartSwitch.Visibility = hubOnly;
-            HomeAssistantSwitch.IsOn = Settings.HomeAssistant;
-            ShowHomeAssistant();
-            MainWindow.HomeAssistant.StatusChanged += ShowHomeAssistant;
-            UiText.Changed += ShowHomeAssistant;
-
-            // A network's category changes in Windows Settings, with no event the app can cheaply watch, so check
-            // again whenever the user comes back to this window, and when the PC's networks change.
-            _window = SettingsWindow.GetCurrent();
-            if (_window != null)
-            {
-                _window.Activated += Window_Activated;
-            }
-
-            NetworkChange.NetworkAddressChanged += OnNetworkAddressChanged;
-            _ = CheckNetworksAsync();
 
             ShortcutsSwitch.IsOn = Settings.KeyboardShortcuts;
             SetUpRecorder(NextRecorder, SetupShortcuts.Next, SetupShortcuts.DefaultNext, () => Settings.NextShortcut, v => Settings.NextShortcut = v);
@@ -85,16 +74,8 @@ public sealed partial class GeneralPage : Page
         };
         Unloaded += (_, _) =>
         {
-            MainWindow.HomeAssistant.StatusChanged -= ShowHomeAssistant;
-            UiText.Changed -= ShowHomeAssistant;
-            NetworkChange.NetworkAddressChanged -= OnNetworkAddressChanged;
             MainWindow.Shortcuts.Changed -= ShowShortcuts;
             UiText.Changed -= ShowShortcuts;
-            if (_window != null)
-            {
-                _window.Activated -= Window_Activated;
-                _window = null;
-            }
         };
     }
 
@@ -114,117 +95,6 @@ public sealed partial class GeneralPage : Page
         }
 
         MainWindow.Engine.SetPaused(!AutoSwitch.IsOn);
-    }
-
-    private void HomeAssistant_Toggled(object sender, RoutedEventArgs e)
-    {
-        if (_initializing)
-        {
-            return;
-        }
-
-        MainWindow.HomeAssistant.SetEnabled(HomeAssistantSwitch.IsOn);
-        ShowHomeAssistant();
-        _ = CheckNetworksAsync();
-    }
-
-    /// <summary>
-    /// Shows the Home Assistant details while the feature is on: where the connection stands, and the key to paste
-    /// into Home Assistant. Built in code, so it is also called on a language change.
-    /// </summary>
-    private void ShowHomeAssistant()
-    {
-        var bridge = MainWindow.HomeAssistant;
-        bool on = Settings.HomeAssistant;
-        HomeAssistantDetails.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
-        ShowPublicNetworks();
-        HomeAssistantKeyBox.Text = bridge.Key;
-        HomeAssistantStatusText.Text = bridge.Status switch
-        {
-            HomeAssistantStatus.Connected => UiText.Get("Connected to Home Assistant."),
-            HomeAssistantStatus.PortInUse => UiText.Get("Couldn't start: another app is using port 6053. Turn this off and on again to retry."),
-            HomeAssistantStatus.Failed => UiText.Get("Couldn't start the connection. The log has the details. Turn this off and on again to retry."),
-            _ => UiText.Get("Waiting for Home Assistant. It shows this PC as a discovered ESPHome device under Settings, Devices & services."),
-        };
-    }
-
-    /// <summary>
-    /// Warns while the feature is on and a network Home Assistant could use is Public: the package's firewall rule only
-    /// opens the port on Private and Domain networks, so Home Assistant may discover the PC there but can't connect.
-    /// </summary>
-    private void ShowPublicNetworks()
-    {
-        bool show = Settings.HomeAssistant && _publicNetworks.Count > 0;
-        PublicNetworkBar.IsOpen = show;
-        if (show)
-        {
-            PublicNetworkBar.Title = UiText.Get("Home Assistant can't connect on a public network");
-            PublicNetworkBar.Message = UiText.Format(
-                "Windows treats \"{{networks}}\" as public, which blocks Home Assistant. Change the network profile type to Private in network settings.",
-                ("networks", string.Join(", ", _publicNetworks.Select(n => n.Name))));
-        }
-    }
-
-    /// <summary>Asks Windows which networks are Public (blocking COM calls, so off the UI thread), then updates the warning.</summary>
-    private async Task CheckNetworksAsync()
-    {
-        if (!Settings.HomeAssistant)
-        {
-            _publicNetworks = [];
-            ShowPublicNetworks();
-            return;
-        }
-
-        _publicNetworks = await Task.Run(PublicNetworks.Find);
-        ShowPublicNetworks();
-    }
-
-    private void Window_Activated(object sender, WindowActivatedEventArgs e)
-    {
-        if (e.WindowActivationState != WindowActivationState.Deactivated)
-        {
-            _ = CheckNetworksAsync();
-        }
-    }
-
-    /// <summary>Raised on a network thread; the check runs from the UI thread.</summary>
-    private void OnNetworkAddressChanged(object? sender, EventArgs e) =>
-        DispatcherQueue.TryEnqueue(() => _ = CheckNetworksAsync());
-
-    /// <summary>Opens the Windows Settings page (Wi-Fi or Ethernet) where the first Public network can be made Private.</summary>
-    private async void OpenNetworkSettings_Click(object sender, RoutedEventArgs e)
-    {
-        if (_publicNetworks.FirstOrDefault() is { } network)
-        {
-            await global::Windows.System.Launcher.LaunchUriAsync(network.SettingsPage);
-        }
-    }
-
-    private void CopyKey_Click(object sender, RoutedEventArgs e)
-    {
-        var package = new global::Windows.ApplicationModel.DataTransfer.DataPackage();
-        package.SetText(MainWindow.HomeAssistant.Key);
-        global::Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(package);
-    }
-
-    /// <summary>Replaces the encryption key after asking (the kit's dialog, which defaults to Cancel, UI-6).</summary>
-    private async void NewKey_Click(object sender, RoutedEventArgs e)
-    {
-        if (SettingsWindow.GetCurrent() is not { } window)
-        {
-            return;
-        }
-
-        bool confirmed = await WinUIAppKit.Windowing.ConfirmDialog.ConfirmAsync(
-            window,
-            UiText.Get("Make a new encryption key?"),
-            UiText.Get("Home Assistant stops working with this PC until you give it the new key. The device and its entities stay as they are."),
-            UiText.Get("New key"));
-        if (confirmed)
-        {
-            MainWindow.HomeAssistant.NewKey();
-            ShowHomeAssistant();
-        }
     }
 
     // ── Keyboard shortcuts ─────────────────────────────────────────────

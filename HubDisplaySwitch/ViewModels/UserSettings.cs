@@ -39,8 +39,8 @@ public partial class UserSettings : ObservableObject
 
     /// <summary>
     /// Let Home Assistant control the app (an ESPHome device on the local network). Off by default: while off, the
-    /// app listens on no port and advertises nothing. The encryption key and device id are not settings; see
-    /// <c>HomeAssistantPairing</c>.
+    /// app listens on no port and advertises nothing. The encryption key, device id and port are not settings: the kit's
+    /// <c>EspHomeHost</c> keeps them in the protected store <c>HomeAssistantBridge</c> names.
     /// </summary>
     [ObservableProperty]
     public partial bool HomeAssistant { get; set; }

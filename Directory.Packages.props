@@ -10,8 +10,5 @@
   <ItemGroup>
     <!-- USB device enumeration and change events (WMI) -->
     <PackageVersion Include="System.Management" Version="10.0.15" />
-    <!-- X25519 and ChaCha20-Poly1305 for the Home Assistant (ESPHome API) encryption: .NET 10 has no X25519,
-         and its ChaCha20Poly1305 needs Windows 10 build 20142 while the app supports 22H2 (19045). -->
-    <PackageVersion Include="BouncyCastle.Cryptography" Version="2.7.0" />
   </ItemGroup>
 </Project>

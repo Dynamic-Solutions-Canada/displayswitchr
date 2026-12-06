@@ -15,6 +15,8 @@ DisplaySwitchr can show up in Home Assistant as an ESPHome device, so you can sw
 3. In Home Assistant, open Settings, Devices & services. DisplaySwitchr appears as a discovered ESPHome device named after your PC. Select **Add**.
 4. When Home Assistant asks for the encryption key, use **Copy key** in DisplaySwitchr's Settings and paste it.
 
+If Home Assistant doesn't discover the PC (for example, it is on another network segment), add it by hand: in Devices & services, **Add integration**, **ESPHome**, then enter the PC's name or IP address and the port DisplaySwitchr's Settings shows under "Listening on port". That is 6720 unless another program already uses it. Earlier versions used port 6053: a device Home Assistant discovered moves to the new port by itself, but one you added by hand needs its port changed once (in the device's ESPHome entry, **Reconfigure**).
+
 The device has three entities:
 
 | Entity | What it does |
@@ -104,4 +106,4 @@ A pick from Home Assistant works like a pick from the tray: it stays until Displ
 
 ## Privacy
 
-Everything stays on your local network: DisplaySwitchr announces the PC there and accepts connections on port 6053, encrypted with your key, and sends nothing to the internet. Turning the setting off stops both. The [privacy policy](https://www.dynamic-solutions.ca/privacy/displayswitchr) has the details.
+Everything stays on your local network: DisplaySwitchr announces the PC there and accepts connections on port 6720 (or another free port, shown in Settings, when a different program already uses that one), encrypted with your key, and sends nothing to the internet. Turning the setting off stops both. The [privacy policy](https://www.dynamic-solutions.ca/privacy/displayswitchr) has the details.

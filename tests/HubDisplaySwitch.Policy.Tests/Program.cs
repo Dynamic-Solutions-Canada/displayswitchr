@@ -72,7 +72,7 @@ var scenarios = new List<(string Name, Action Body)>
     // Home Assistant's "Setup" select
     ("Home Assistant lists the setups in order, each mapped back to its setup", HomeAssistantOptionsInOrder),
     ("repeated and blank setup names get distinct options in Home Assistant", HomeAssistantOptionsDistinct),
-    ("Home Assistant re-reads its list only when the names or their order change", HomeAssistantRelistOnlyOnListChange),
+    ("a pick from the list Home Assistant has not re-read yet still finds its setup", HomeAssistantEarlierOptions),
 };
 
 foreach (var (name, body) in scenarios)
@@ -128,20 +128,29 @@ void HomeAssistantOptionsDistinct()
     Check(options.SetupIdFor("TV (2)") == second.Id && options.SetupIdFor("TV (3)") == third.Id, "each numbered option maps to its own setup");
 }
 
-void HomeAssistantRelistOnlyOnListChange()
+void HomeAssistantEarlierOptions()
 {
     var desk = new Setup { Name = "Desk" };
     var tv = new Setup { Name = "TV" };
     var listed = SetupOptions.From([desk, tv]);
 
-    var readded = new Setup { Name = "TV" };
-    var sameNames = SetupOptions.From([desk, readded]);
-    Check(sameNames.SameListAs(listed), "a setup deleted and re-added under the same name needs no re-read");
-    Check(sameNames.SetupIdFor("TV") == readded.Id, "but the option now maps to the new setup");
+    // TV renamed to Couch, typed a letter at a time; Home Assistant still shows the list from before the edit.
+    tv.Name = "C";
+    var typing = SetupOptions.From([desk, tv]).Remembering(listed);
+    tv.Name = "Couch";
+    var renamed = SetupOptions.From([desk, tv]).Remembering(typing);
+    Check(renamed.Options.SequenceEqual(["Desk", "Couch"]), "the options are today's names");
+    Check(renamed.SetupIdFor("TV") == tv.Id, "the old name still finds the renamed setup");
+    Check(renamed.OptionFor(tv.Id) == "Couch", "the setup shows under its new name");
 
-    Check(!SetupOptions.From([tv, desk]).SameListAs(listed), "a new order needs a re-read");
-    Check(!SetupOptions.From([desk, new Setup { Name = "Couch" }]).SameListAs(listed), "a rename needs a re-read");
-    Check(!SetupOptions.From([desk]).SameListAs(listed), "a deleted setup needs a re-read");
+    // A new setup takes the old name: today's options win over remembered ones.
+    var newTv = new Setup { Name = "TV" };
+    var reused = SetupOptions.From([desk, tv, newTv]).Remembering(renamed);
+    Check(reused.SetupIdFor("TV") == newTv.Id, "a name in use today means today's setup");
+
+    // A setup deleted and re-added under the same name maps to the new one.
+    var readded = new Setup { Name = "TV" };
+    Check(SetupOptions.From([desk, readded]).Remembering(listed).SetupIdFor("TV") == readded.Id, "a re-added setup takes over its name");
 }
 
 // ── Scenarios: startup ──────────────────────────────────────────────────
