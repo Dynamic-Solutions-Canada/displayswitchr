@@ -52,7 +52,7 @@ DisplaySwitchr collects no telemetry or crash reports.
 
 ## How it works
 
-Switching starts as soon as you sign in to Windows; the sign-in screen keeps your last layout. Settings apply and save as soon as you change them.
+Switching starts as soon as you sign in to Windows; the sign-in screen keeps your last layout. A display a setup turns back on returns the way Windows last arranged it alongside the same displays, rotation and position included, so a monitor kept in portrait stays in portrait. Settings apply and save as soon as you change them.
 
 On Windows 10, the tray icon may start among the hidden icons (the arrow next to the clock). Drag it onto the taskbar to keep it in view.
 

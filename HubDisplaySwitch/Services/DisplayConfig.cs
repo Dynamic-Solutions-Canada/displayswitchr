@@ -17,7 +17,7 @@ public sealed record DisplayState(string Id, string Name, bool Active, int Width
 
 /// <summary>
 /// Display layout control via the Windows CCD API (QueryDisplayConfig / SetDisplayConfig, the same API Win+P uses)
-/// plus the legacy ChangeDisplaySettingsEx API for refresh rate and primary-display changes.
+/// plus the legacy ChangeDisplaySettingsEx API for refresh rate changes.
 /// </summary>
 public static class DisplayConfig
 {
@@ -40,8 +40,21 @@ public static class DisplayConfig
     [StructLayout(LayoutKind.Sequential)]
     struct PathInfo { public SourceInfo source; public TargetInfo target; public uint flags; }
 
-    [StructLayout(LayoutKind.Sequential)]
-    struct ModeInfo { public uint infoType; public uint id; public LUID adapterId; public ulong d0, d1, d2, d3, d4, d5; }
+    /// <summary>
+    /// DISPLAYCONFIG_MODE_INFO. Only a source mode's desktop position is read or written here; the rest of the
+    /// union (target timings, desktop image) passes through untouched.
+    /// </summary>
+    [StructLayout(LayoutKind.Explicit, Size = 64)]
+    struct ModeInfo
+    {
+        [FieldOffset(0)] public uint infoType;
+        [FieldOffset(4)] public uint id;
+        [FieldOffset(8)] public LUID adapterId;
+        [FieldOffset(28)] public int sourceX;
+        [FieldOffset(32)] public int sourceY;
+    }
+
+    const uint MODE_INFO_TYPE_SOURCE = 1;
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     struct TargetName
@@ -74,11 +87,11 @@ public static class DisplayConfig
 
     // ---- Win32 functions -----------------------------------------------------------------------
     const uint QDC_ALL_PATHS = 1, QDC_ONLY_ACTIVE_PATHS = 2, PATH_ACTIVE = 1, IDX_INVALID = 0xffffffff;
-    const uint SDC_TOPOLOGY_CLONE = 2, SDC_TOPOLOGY_EXTEND = 8, SDC_USE_SUPPLIED = 0x20, SDC_APPLY = 0x80,
-               SDC_SAVE = 0x200, SDC_ALLOW_CHANGES = 0x400;
+    const uint SDC_TOPOLOGY_CLONE = 2, SDC_TOPOLOGY_EXTEND = 8, SDC_TOPOLOGY_SUPPLIED = 0x10, SDC_USE_SUPPLIED = 0x20,
+               SDC_APPLY = 0x80, SDC_SAVE = 0x200, SDC_ALLOW_CHANGES = 0x400, SDC_ALLOW_PATH_ORDER_CHANGES = 0x2000;
     const int ENUM_CURRENT_SETTINGS = -1;
-    const uint CDS_UPDATEREGISTRY = 1, CDS_SET_PRIMARY = 0x10, CDS_NORESET = 0x10000000;
-    const int DM_POSITION = 0x20, DM_PELSWIDTH = 0x80000, DM_PELSHEIGHT = 0x100000, DM_DISPLAYFREQUENCY = 0x400000;
+    const uint CDS_UPDATEREGISTRY = 1;
+    const int DM_PELSWIDTH = 0x80000, DM_PELSHEIGHT = 0x100000, DM_DISPLAYFREQUENCY = 0x400000;
 
     [DllImport("user32.dll")] static extern int GetDisplayConfigBufferSizes(uint flags, out uint nPath, out uint nMode);
     [DllImport("user32.dll")] static extern int QueryDisplayConfig(uint flags, ref uint nPath, [Out] PathInfo[] paths, ref uint nMode, [Out] ModeInfo[] modes, IntPtr topo);
@@ -87,10 +100,12 @@ public static class DisplayConfig
     [DllImport("user32.dll")] static extern int DisplayConfigGetDeviceInfo(ref SourceName req);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool EnumDisplaySettings(string dev, int mode, ref DEVMODE dm);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int ChangeDisplaySettingsEx(string dev, ref DEVMODE dm, IntPtr hwnd, uint flags, IntPtr param);
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int ChangeDisplaySettingsEx(string? dev, IntPtr dm, IntPtr hwnd, uint flags, IntPtr param);
 
     // ---- helpers -------------------------------------------------------------------------------
-    static PathInfo[] Query(uint flags)
+    static PathInfo[] Query(uint flags) => QueryWithModes(flags).paths;
+
+    /// <summary>The paths and modes Windows reports for <paramref name="flags"/>, retried if the config changes mid-query.</summary>
+    static (PathInfo[] paths, ModeInfo[] modes) QueryWithModes(uint flags)
     {
         for (int attempt = 0; attempt < 3; attempt++)
         {
@@ -113,7 +128,8 @@ public static class DisplayConfig
             }
 
             Array.Resize(ref p, (int)np);
-            return p;
+            Array.Resize(ref m, (int)nm);
+            return (p, m);
         }
         throw new InvalidOperationException("QueryDisplayConfig kept changing");
     }
@@ -176,7 +192,6 @@ public static class DisplayConfig
 
         var all = Query(QDC_ALL_PATHS).Where(p => p.target.targetAvailable != 0)
                                       .Select(p => (path: p, name: GetTargetName(p.target))).ToList();
-        var chosen = new List<PathInfo>();
         var submitted = new List<SubmittedPath>();
         var usedSources = new HashSet<(uint, int, uint)>();
         var usedTargets = new HashSet<(uint, int, uint)>();
@@ -222,21 +237,47 @@ public static class DisplayConfig
             path.flags = PATH_ACTIVE;
             path.source.modeInfoIdx = IDX_INVALID;
             path.target.modeInfoIdx = IDX_INVALID;
-            chosen.Add(path);
             submitted.Add(new SubmittedPath(path, pathName, wasActive));
         }
-        if (chosen.Count == 0)
+        if (submitted.Count == 0)
         {
             throw new MonitorNotFoundException(monitors[0].name);
         }
 
-        // No SDC_ALLOW_PATH_ORDER_CHANGES: Microsoft allows it only with SDC_TOPOLOGY_SUPPLIED. Windows 11 ignored it
-        // here, but Windows 10 rejected every multi-display switch with ERROR_INVALID_PARAMETER (87).
-        int r = SetDisplayConfig((uint)chosen.Count, chosen.ToArray(), 0, null,
+        ApplyPaths(submitted);
+    }
+
+    /// <summary>
+    /// Turn on exactly these paths. Windows' saved arrangement for this set of displays comes first, so a display
+    /// turned back on gets the rotation, position and resolution it last had alongside these same displays (a desk
+    /// monitor kept in portrait, say). Windows has none the first time a set is used; then the paths go in as they
+    /// are and Windows picks the modes, landscape for a display that was off. That result is saved as the set's
+    /// arrangement, so a display rotated by hand afterwards keeps its rotation from the next switch on.
+    /// </summary>
+    /// <param name="paths">The paths to turn on, main display first, flags and mode indexes already rewritten.</param>
+    /// <exception cref="InvalidOperationException">Windows rejected the paths both ways.</exception>
+    static void ApplyPaths(IReadOnlyList<SubmittedPath> paths)
+    {
+        var array = paths.Select(p => p.Path).ToArray();
+
+        // The saved arrangement: Microsoft's combination for "path information only, modes from the database,
+        // ignore the path order". It fails when Windows has no entry for these paths.
+        int saved = SetDisplayConfig((uint)array.Length, array, 0, null,
+                                     SDC_APPLY | SDC_TOPOLOGY_SUPPLIED | SDC_ALLOW_PATH_ORDER_CHANGES);
+        if (saved == 0)
+        {
+            return;
+        }
+
+        Logger.Info("Saved arrangement not applied ({Result}); Windows picks the modes", saved);
+
+        // No SDC_ALLOW_PATH_ORDER_CHANGES here: Microsoft allows it only with SDC_TOPOLOGY_SUPPLIED. Windows 11 ignored
+        // it, but Windows 10 rejected every multi-display switch with ERROR_INVALID_PARAMETER (87).
+        int r = SetDisplayConfig((uint)array.Length, array, 0, null,
                                  SDC_APPLY | SDC_USE_SUPPLIED | SDC_ALLOW_CHANGES | SDC_SAVE);
         if (r != 0)
         {
-            ThrowSetFailed(r, submitted);
+            ThrowSetFailed(r, paths);
         }
     }
 
@@ -296,11 +337,7 @@ public static class DisplayConfig
         path.flags = PATH_ACTIVE;
         path.source.modeInfoIdx = IDX_INVALID;
         path.target.modeInfoIdx = IDX_INVALID;
-        int r = SetDisplayConfig(1, new[] { path }, 0, null, SDC_APPLY | SDC_USE_SUPPLIED | SDC_ALLOW_CHANGES | SDC_SAVE);
-        if (r != 0)
-        {
-            ThrowSetFailed(r, new[] { new SubmittedPath(path, pathName, wasActive) });
-        }
+        ApplyPaths(new[] { new SubmittedPath(path, pathName, wasActive) });
     }
 
     /// <summary>Extend the desktop across all connected monitors, with this one as the main display.</summary>
@@ -345,37 +382,62 @@ public static class DisplayConfig
         return hit.name.devicePath == null ? null : GetGdiName(hit.path.source);
     }
 
-    /// <summary>Make an active monitor the main display by moving it to (0,0) and shifting the others.</summary>
+    /// <summary>
+    /// Make an active monitor the main display by moving it to (0,0) and shifting the others by the same amount,
+    /// so the arrangement (rotation, resolution, refresh rate, relative positions) is otherwise kept.
+    /// </summary>
+    /// <remarks>
+    /// This goes through SetDisplayConfig with the current modes rather than ChangeDisplaySettingsEx. After a switch to
+    /// Windows' saved arrangement, the ChangeDisplaySettingsEx route was refused (DISP_CHANGE_BADPARAM) and left half
+    /// applied: one display at 60 Hz with the other's resolution, and the main display unchanged. A failure here is
+    /// logged and not thrown, because the displays the setup asked for are already on.
+    /// </remarks>
     public static void SetPrimary(string? id, string name)
     {
-        string? primary = ActiveGdiName(id, name) ?? throw new MonitorNotFoundException(name);
-        var gdiNames = Query(QDC_ONLY_ACTIVE_PATHS).Select(p => GetGdiName(p.source)).OfType<string>().Distinct().ToList();
-
-        var pm = NewDevMode();
-        if (!EnumDisplaySettings(primary, ENUM_CURRENT_SETTINGS, ref pm))
+        var (paths, modes) = QueryWithModes(QDC_ONLY_ACTIVE_PATHS);
+        int main = FindPath(paths, id, name);
+        if (main < 0)
         {
+            throw new MonitorNotFoundException(name);
+        }
+
+        uint sourceMode = paths[main].source.modeInfoIdx;
+        if (sourceMode == IDX_INVALID || sourceMode >= modes.Length)
+        {
+            Logger.Warn("Can't make {Name} the main display: Windows reported no position for it", name);
             return;
         }
 
-        int dx = pm.dmPositionX, dy = pm.dmPositionY;
+        int dx = modes[sourceMode].sourceX, dy = modes[sourceMode].sourceY;
         if (dx == 0 && dy == 0)
         {
-            return; // already primary
+            return; // already the main display
         }
 
-        foreach (var gdi in gdiNames)
+        // Shift every desktop by the same amount. Mirrored displays share a source mode, so each is moved once.
+        for (int i = 0; i < modes.Length; i++)
         {
-            var dm = NewDevMode();
-            if (!EnumDisplaySettings(gdi, ENUM_CURRENT_SETTINGS, ref dm))
+            if (modes[i].infoType == MODE_INFO_TYPE_SOURCE)
             {
-                continue;
+                modes[i].sourceX -= dx;
+                modes[i].sourceY -= dy;
             }
-
-            dm.dmPositionX -= dx; dm.dmPositionY -= dy; dm.dmFields = DM_POSITION;
-            uint flags = CDS_UPDATEREGISTRY | CDS_NORESET | (gdi == primary ? CDS_SET_PRIMARY : 0);
-            ChangeDisplaySettingsEx(gdi, ref dm, IntPtr.Zero, flags, IntPtr.Zero);
         }
-        ChangeDisplaySettingsEx(null, IntPtr.Zero, IntPtr.Zero, 0, IntPtr.Zero); // apply all pending changes
+
+        int r = SetDisplayConfig((uint)paths.Length, paths, (uint)modes.Length, modes,
+                                 SDC_APPLY | SDC_USE_SUPPLIED | SDC_ALLOW_CHANGES | SDC_SAVE);
+        if (r != 0)
+        {
+            Logger.Warn("Making {Name} the main display failed ({Result})", name, r);
+        }
+    }
+
+    /// <summary>Index of the path that drives this monitor (by device path, else by name), or -1.</summary>
+    static int FindPath(PathInfo[] paths, string? id, string name)
+    {
+        var names = paths.Select(p => GetTargetName(p.target)).ToList();
+        int index = names.FindIndex(n => IsMonitor(n, id, name, true));
+        return index >= 0 ? index : names.FindIndex(n => IsMonitor(n, id, name, false));
     }
 
     static DEVMODE NewDevMode() => new() { dmSize = (short)Marshal.SizeOf<DEVMODE>(), dmDeviceName = "", dmFormName = "" };
