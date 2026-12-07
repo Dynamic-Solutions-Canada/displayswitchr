@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 
 namespace HubDisplaySwitch.Services;
@@ -20,6 +21,8 @@ public sealed record DisplayState(string Id, string Name, bool Active, int Width
 /// </summary>
 public static class DisplayConfig
 {
+    private static readonly NLog.Logger Logger = NLog.LogManager.GetCurrentClassLogger();
+
     // ---- Win32 structs -------------------------------------------------------------------------
     [StructLayout(LayoutKind.Sequential)] struct LUID { public uint Low; public int High; }
 
@@ -72,7 +75,7 @@ public static class DisplayConfig
     // ---- Win32 functions -----------------------------------------------------------------------
     const uint QDC_ALL_PATHS = 1, QDC_ONLY_ACTIVE_PATHS = 2, PATH_ACTIVE = 1, IDX_INVALID = 0xffffffff;
     const uint SDC_TOPOLOGY_CLONE = 2, SDC_TOPOLOGY_EXTEND = 8, SDC_USE_SUPPLIED = 0x20, SDC_APPLY = 0x80,
-               SDC_SAVE = 0x200, SDC_ALLOW_CHANGES = 0x400, SDC_ALLOW_PATH_ORDER_CHANGES = 0x2000;
+               SDC_SAVE = 0x200, SDC_ALLOW_CHANGES = 0x400;
     const int ENUM_CURRENT_SETTINGS = -1;
     const uint CDS_UPDATEREGISTRY = 1, CDS_SET_PRIMARY = 0x10, CDS_NORESET = 0x10000000;
     const int DM_POSITION = 0x20, DM_PELSWIDTH = 0x80000, DM_PELSHEIGHT = 0x100000, DM_DISPLAYFREQUENCY = 0x400000;
@@ -174,6 +177,7 @@ public static class DisplayConfig
         var all = Query(QDC_ALL_PATHS).Where(p => p.target.targetAvailable != 0)
                                       .Select(p => (path: p, name: GetTargetName(p.target))).ToList();
         var chosen = new List<PathInfo>();
+        var submitted = new List<SubmittedPath>();
         var usedSources = new HashSet<(uint, int, uint)>();
         var usedTargets = new HashSet<(uint, int, uint)>();
         (uint, int, uint)? mirrorSource = null;
@@ -198,17 +202,19 @@ public static class DisplayConfig
             }
 
             // Prefer the monitor's current path, then any path whose source is still free.
-            var ordered = c.OrderByDescending(x => (x.path.flags & PATH_ACTIVE) != 0).Select(x => x.path).ToList();
-            PathInfo? pick = null;
+            var ordered = c.OrderByDescending(x => (x.path.flags & PATH_ACTIVE) != 0)
+                           .Cast<(PathInfo path, TargetName name)?>().ToList();
+            (PathInfo path, TargetName name)? pick = null;
             if (mirror && mirrorSource is { } ms)
             {
-                pick = ordered.Cast<PathInfo?>().FirstOrDefault(p => Key(p!.Value.source.adapterId, p.Value.source.id) == ms);
+                pick = ordered.FirstOrDefault(x => Key(x!.Value.path.source.adapterId, x.Value.path.source.id) == ms);
             }
 
-            pick ??= ordered.Cast<PathInfo?>().FirstOrDefault(p => !usedSources.Contains(Key(p!.Value.source.adapterId, p.Value.source.id)));
+            pick ??= ordered.FirstOrDefault(x => !usedSources.Contains(Key(x!.Value.path.source.adapterId, x.Value.path.source.id)));
             if (pick == null) { if (skipMissing) { continue; } throw new InvalidOperationException($"No free video output for '{name}'"); }
 
-            var path = pick.Value;
+            var (path, pathName) = pick.Value;
+            bool wasActive = (path.flags & PATH_ACTIVE) != 0;
             var src = Key(path.source.adapterId, path.source.id);
             usedSources.Add(src);
             usedTargets.Add(Key(path.target.adapterId, path.target.id));
@@ -217,18 +223,52 @@ public static class DisplayConfig
             path.source.modeInfoIdx = IDX_INVALID;
             path.target.modeInfoIdx = IDX_INVALID;
             chosen.Add(path);
+            submitted.Add(new SubmittedPath(path, pathName, wasActive));
         }
         if (chosen.Count == 0)
         {
             throw new MonitorNotFoundException(monitors[0].name);
         }
 
+        // No SDC_ALLOW_PATH_ORDER_CHANGES: Microsoft allows it only with SDC_TOPOLOGY_SUPPLIED. Windows 11 ignored it
+        // here, but Windows 10 rejected every multi-display switch with ERROR_INVALID_PARAMETER (87).
         int r = SetDisplayConfig((uint)chosen.Count, chosen.ToArray(), 0, null,
-                                 SDC_APPLY | SDC_USE_SUPPLIED | SDC_ALLOW_CHANGES | SDC_SAVE | SDC_ALLOW_PATH_ORDER_CHANGES);
+                                 SDC_APPLY | SDC_USE_SUPPLIED | SDC_ALLOW_CHANGES | SDC_SAVE);
         if (r != 0)
         {
-            throw new InvalidOperationException($"SetDisplayConfig failed ({r})");
+            ThrowSetFailed(r, submitted);
         }
+    }
+
+    /// <summary>
+    /// Log the paths a rejected SetDisplayConfig was given, then throw. The detail goes to the log only, so the
+    /// popup keeps its short message while a user's log still shows what Windows refused.
+    /// </summary>
+    /// <param name="result">The Win32 error SetDisplayConfig returned.</param>
+    /// <param name="paths">The paths that were submitted, in order.</param>
+    [DoesNotReturn]
+    static void ThrowSetFailed(int result, IReadOnlyList<SubmittedPath> paths)
+    {
+        var described = paths.Select(DescribePath);
+        Logger.Warn("SetDisplayConfig returned {Result} for: {Paths}", result, string.Join(" · ", described));
+        throw new InvalidOperationException($"SetDisplayConfig failed ({result})");
+    }
+
+    /// <summary>A path handed to SetDisplayConfig, with what the failure log needs that the submitted copy no longer shows.</summary>
+    /// <param name="Path">The path as submitted (flags and mode indexes already rewritten).</param>
+    /// <param name="Name">The target's name, for the display's friendly name.</param>
+    /// <param name="WasActive">Whether the path was active before the switch, i.e. the display was already on.</param>
+    readonly record struct SubmittedPath(PathInfo Path, TargetName Name, bool WasActive);
+
+    /// <summary>One submitted path for the log: the display, whether it was on, its adapter, source and target ids, and the target fields Windows reported.</summary>
+    static string DescribePath(SubmittedPath s)
+    {
+        var p = s.Path;
+        var t = p.target;
+        string state = s.WasActive ? "was on" : "was off";
+        return $"{FriendlyName(s.Name)} ({state}, adapter {t.adapterId.High:x}:{t.adapterId.Low:x}, source {p.source.id}, target {t.id}, " +
+               $"output {t.outputTechnology}, rotation {t.rotation}, scaling {t.scaling}, " +
+               $"refresh {t.refreshNum}/{t.refreshDen}, scan {t.scanLineOrdering})";
     }
 
     static (uint, int, uint) Key(LUID adapter, uint id) => (adapter.Low, adapter.High, id);
@@ -251,14 +291,15 @@ public static class DisplayConfig
         }
 
         var activeOnes = candidates.Where(x => (x.path.flags & PATH_ACTIVE) != 0).ToList();
-        var path = (activeOnes.Count > 0 ? activeOnes[0] : candidates[0]).path;
+        var (path, pathName) = activeOnes.Count > 0 ? activeOnes[0] : candidates[0];
+        bool wasActive = (path.flags & PATH_ACTIVE) != 0;
         path.flags = PATH_ACTIVE;
         path.source.modeInfoIdx = IDX_INVALID;
         path.target.modeInfoIdx = IDX_INVALID;
         int r = SetDisplayConfig(1, new[] { path }, 0, null, SDC_APPLY | SDC_USE_SUPPLIED | SDC_ALLOW_CHANGES | SDC_SAVE);
         if (r != 0)
         {
-            throw new InvalidOperationException($"SetDisplayConfig failed ({r})");
+            ThrowSetFailed(r, new[] { new SubmittedPath(path, pathName, wasActive) });
         }
     }
 
