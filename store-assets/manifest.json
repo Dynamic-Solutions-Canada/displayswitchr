@@ -26,8 +26,8 @@
       "file": "screenshots/{locale}/02-setup-dark.png",
       "source": "raw/microsoft/{locale}/01-setup-dark.png",
       "theme": "dark",
-      "caption": "A setup: the hub that triggers it, the displays, main display and refresh rates, and the audio devices to use.",
-      "alt": "The TV setup's page in the dark theme: it is used when a Generic USB Hub, shown as connected, is plugged in; the LG TV display is on at 120 Hz as the only and main display, at its highest refresh rate, while the DELL U2723QE desk monitor is connected but off; and LG TV is the playback device."
+      "caption": "A setup: its displays as you arranged them, the main display and refresh rates, and the audio devices to use.",
+      "alt": "The TV setup's page in the dark theme: a map of its display arrangement shows the LG TV as its only and main display, at 3840 × 2160; the LG TV is on at 120 Hz, set to its highest refresh rate, while the DELL U2723QE desk monitor is connected but off; and LG TV is the playback device."
     },
     {
       "file": "screenshots/{locale}/03-popup-dark.png",

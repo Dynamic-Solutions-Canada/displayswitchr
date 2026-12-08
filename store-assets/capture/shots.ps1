@@ -440,9 +440,9 @@ switch ($Phase) {
         Select-Nav $win "SetupNavItem_$tvSetupId"
 
         # Scroll to the top, then down in small steps until the playback device (named in the alt
-        # text) sits just inside the window's bottom edge, as in the approved English shot: the hub,
-        # the displays and the playback device are all in view. Anchored on the playback box rather
-        # than the hub trigger, because translated captions wrap to different heights.
+        # text) sits just inside the window's bottom edge: the layout map, the displays and the
+        # playback device are all in view, and the Switching section (with the hub) is below the
+        # frame. Anchored on the playback box, because translated captions wrap to different heights.
         $b = $win.Current.BoundingRectangle
         [UiNative]::SetCursorPos([int]($b.X + (P 1000)), [int]($b.Y + (P 400))) | Out-Null
         for ($i = 0; $i -lt 20; $i++) { Send-Wheel 120 }
@@ -463,36 +463,13 @@ switch ($Phase) {
         }
         if (-not $playback) { throw 'the playback device never came into view' }
 
-        # Then line the hub trigger up with the approved English shot (66 px below the window's top),
-        # so every locale shows the same part of the page, as far as the playback device allows: a
-        # shorter translation scrolls on down to it, a longer one only as far back up as keeps the
-        # playback device inside the frame.
-        $hubTarget = $b.Y + (P 66)
-        for ($i = 0; $i -lt 40; $i++) {
-            $hubY = (Find-ById $win 'HubTrigger').Current.BoundingRectangle.Y
-            if ([double]::IsInfinity($hubY)) { $hubY = $b.Y }
-            if ($hubY -gt $hubTarget + (P 2)) {
-                Send-Wheel -10 400
-                continue
-            }
-            if ($hubY -lt $hubTarget - (P 2)) {
-                Send-Wheel 10 400
-                $playback = Get-PlaybackBox $win
-                if (-not $playback -or $playback.Current.BoundingRectangle.Bottom -gt $limit) {
-                    # One step too far for the playback device: take it back and stop here.
-                    Send-Wheel -10 400
-                    break
-                }
-                continue
-            }
-            break
-        }
-        $playback = Get-PlaybackBox $win
-        $hubY = (Find-ById $win 'HubTrigger').Current.BoundingRectangle.Y
-        Note "playback bottom $($playback.Current.BoundingRectangle.Bottom), limit $limit; hub trigger y $hubY, window y $($b.Y)"
-        # The playback row comes first (the alt text names it); a long translation can push the hub
-        # trigger under the title bar, which is reported for a look rather than failing the shot.
-        if ([double]::IsInfinity($hubY) -or $hubY -lt $b.Y + (P 48)) { Note 'WARNING: the hub trigger is partly under the title bar' }
+        # The layout map (named in the alt text) must be in view too; a long translation that pushes it
+        # under the title bar is reported for a look rather than failing the shot.
+        $map = Find-ById $win 'ArrangementMap'
+        if (-not $map) { throw 'the layout map is missing: is the TV setup captured in settings.base.json?' }
+        $mapY = $map.Current.BoundingRectangle.Y
+        Note "playback bottom $($playback.Current.BoundingRectangle.Bottom), limit $limit; layout map y $mapY, window y $($b.Y)"
+        if ([double]::IsInfinity($mapY) -or $mapY -lt $b.Y + (P 48)) { Note 'WARNING: the layout map is partly under the title bar' }
 
         Clear-Focus $win 'AudioHeader'
         Park-Pointer

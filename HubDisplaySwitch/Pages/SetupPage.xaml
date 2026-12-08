@@ -47,7 +47,7 @@
                     <TextBlock l10n:Localize.Text="Turn on the selected displays and turn everything else off. The main display gets the taskbar and new windows."
                                Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
                     <!-- The captured arrangement, or a note that Windows arranges the displays -->
-                    <ctl:LayoutMap x:Name="ArrangementMap" Margin="0,6,0,0" />
+                    <ctl:LayoutMap x:Name="ArrangementMap" AutomationProperties.AutomationId="ArrangementMap" Margin="0,6,0,0" />
                     <TextBlock x:Name="ArrangementNote" l10n:Localize.Text="Windows decides where these displays sit and which way they're turned. Use current layout to keep the arrangement you have now."
                                Margin="0,6,0,0" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
                     <StackPanel x:Name="DisplaysPanel" Spacing="6" Margin="0,6,0,0" />

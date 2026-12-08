@@ -33,7 +33,7 @@
       "screenshotCaptions": [
         "Displays, refresh rates and audio switch together: from the tray, Home Assistant or a USB hub.",
         "From the tray: switch between your setups or pause automatic switching.",
-        "A setup: the hub that triggers it, the displays, main display and refresh rates, and the audio devices to use.",
+        "A setup: its displays as you arranged them, the main display and refresh rates, and the audio devices to use.",
         "The on-screen popup while switching to the TV.",
         "General settings: start with Windows, switch on start, popup, language and theme."
       ],
@@ -75,7 +75,7 @@
       "screenshotCaptions": [
         "Pantallas, frecuencias y audio cambian a la vez: desde la bandeja, Home Assistant o un hub USB.",
         "Desde la bandeja: cambia entre tus perfiles o pausa el cambio automático.",
-        "Un perfil: el hub que lo activa, las pantallas, la principal y sus frecuencias, y los dispositivos de audio.",
+        "Un perfil: las pantallas tal como las colocaste, la pantalla principal y las frecuencias, y los dispositivos de audio.",
         "El aviso en pantalla mientras cambia a la tele.",
         "Configuración general: iniciar con Windows, cambiar al iniciar, aviso, idioma y tema."
       ],
@@ -114,7 +114,7 @@
       "screenshotCaptions": [
         "Écrans, fréquences et audio basculent ensemble : depuis la zone de notification, Home Assistant ou un hub USB.",
         "Depuis la zone de notification : passez d’une configuration à l’autre ou suspendez le basculement automatique.",
-        "Une configuration : le hub qui la déclenche, les écrans, l’écran principal et les fréquences, et les appareils audio.",
+        "Une configuration : les écrans tels que vous les avez disposés, l’écran principal et les fréquences, et les appareils audio.",
         "La fenêtre à l’écran pendant le passage au téléviseur.",
         "Paramètres généraux : démarrage avec Windows, basculement au démarrage, fenêtre, langue et thème."
       ],
@@ -156,7 +156,7 @@
       "screenshotCaptions": [
         "Bildschirme, Bildwiederholraten und Audio schalten gemeinsam um: über den Infobereich, Home Assistant oder einen USB-Hub.",
         "Im Infobereich: zwischen Setups wechseln oder das automatische Umschalten pausieren.",
-        "Ein Setup: der auslösende Hub, die Bildschirme, Hauptbildschirm und Bildwiederholraten sowie die Audiogeräte.",
+        "Ein Setup: die Bildschirme so, wie du sie angeordnet hast, Hauptbildschirm und Bildwiederholraten sowie die Audiogeräte.",
         "Das Popup beim Wechsel zum Fernseher.",
         "Allgemeine Einstellungen: Start mit Windows, Umschalten beim Start, Popup, Sprache und Design."
       ],
@@ -195,7 +195,7 @@
       "screenshotCaptions": [
         "显示器、刷新率和音频一起切换：通过托盘、Home Assistant 或 USB 集线器。",
         "从托盘：在方案之间切换，或暂停自动切换。",
-        "一个方案：触发它的集线器、显示器、主显示器和刷新率，以及要使用的音频设备。",
+        "方案：按你的排列方式摆放的显示器、主显示器和刷新率，以及要使用的音频设备。",
         "切换到电视时的屏幕弹窗。",
         "常规设置：随 Windows 启动、启动时切换、弹窗、语言和主题。"
       ],
@@ -234,7 +234,7 @@
       "screenshotCaptions": [
         "Telas, taxas de atualização e áudio mudam juntos: pela bandeja, pelo Home Assistant ou por um hub USB.",
         "Pela bandeja: alterne entre seus perfis ou pause a troca automática.",
-        "Um perfil: o hub que o ativa, as telas, a principal e as taxas, e os dispositivos de áudio.",
+        "Um perfil: as telas do jeito que você as organizou, a tela principal e as taxas de atualização, e os dispositivos de áudio.",
         "O aviso na tela durante a troca para a TV.",
         "Configurações gerais: iniciar com o Windows, trocar ao iniciar, aviso, idioma e tema."
       ],
@@ -273,7 +273,7 @@
       "screenshotCaptions": [
         "ディスプレイ、リフレッシュレート、オーディオをまとめて切り替え。通知領域、Home Assistant、USB ハブから。",
         "トレイから: 構成を切り替えたり、自動切り替えを一時停止したりできます。",
-        "構成: 適用のきっかけになるハブ、ディスプレイ、メインディスプレイとリフレッシュレート、使うオーディオデバイス。",
+        "構成：配置したとおりのディスプレイ、メインディスプレイとリフレッシュレート、使うオーディオデバイス。",
         "テレビに切り替え中の画面ポップアップ。",
         "全般設定: Windows の起動時に開始、起動時の切り替え、ポップアップ、言語、テーマ。"
       ],
