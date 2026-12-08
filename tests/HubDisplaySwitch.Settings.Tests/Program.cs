@@ -17,6 +17,7 @@ var scenarios = new List<(string Name, Action<string> Body)>
     ("the two-state file becomes a default Desk setup and a hub-triggered TV setup", TwoStateFile),
     ("a setup with no hub that isn't the default becomes pick-only (version 2)", HublessSetupsBecomePickOnly),
     ("keyboard shortcuts keep 'default' (absent) apart from 'removed' when saved and loaded", ShortcutsRoundTrip),
+    ("a captured arrangement survives a save and load, and a display without one stays without", ArrangementRoundTrip),
     ("a file that isn't JSON is kept as .bad and defaults are written", NotJson),
     ("a JSON file of another shape is kept as .bad", OtherShape),
     ("a current file loads without a backup", CurrentVersion),
@@ -148,6 +149,32 @@ void ShortcutsRoundTrip(string path)
     Check(s.PreviousShortcut == null, "an absent shortcut stays absent, following the default");
     Check(s.Setups[0].Shortcut == new WinUIAppKit.Shortcuts.Shortcut(7, 68), "a setup's recorded shortcut is kept");
     Check(s.Setups[1].Shortcut == null, "a setup without one keeps following its position's default");
+}
+
+void ArrangementRoundTrip(string path)
+{
+    File.WriteAllText(path, """
+        {
+          "SchemaVersion": 2,
+          "Setups": [
+            { "Id": "desk", "Name": "Desk", "IsDefault": true, "Displays": [
+              { "Id": "benq", "Name": "BenQ", "Placement": { "X": 0, "Y": 0, "Width": 3840, "Height": 2560, "Rotation": 0 } },
+              { "Id": "side", "Name": "Side", "Placement": { "X": 3840, "Y": 0, "Width": 3840, "Height": 2160, "Rotation": 90 } }
+            ] },
+            { "Id": "tv", "Name": "TV", "ManualOnly": true, "Displays": [ { "Id": "tv", "Name": "LG TV" } ] }
+          ]
+        }
+        """);
+    var store = Store(path);
+    var first = store.Load().Settings;
+    store.Save(first);
+
+    var s = store.Load().Settings;
+    var side = s.Setups[0].Displays[1].Placement;
+    Check(side is { X: 3840, Y: 0, Width: 3840, Height: 2160, Rotation: 90 }, "the portrait display's place and rotation are kept");
+    Check(s.Setups[0].HasArrangement, "the captured setup still has its arrangement");
+    Check(s.Setups[1].Displays[0].Placement == null, "a display saved without a place loads without one");
+    Check(!File.ReadAllText(path).Contains("\"Placement\": null"), "a missing place is left out of the file, not written as null");
 }
 
 void FalseStaysFalse(string path)

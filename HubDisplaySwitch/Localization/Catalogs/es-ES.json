@@ -107,5 +107,10 @@
   "Keyboard shortcut": "Atajo de teclado",
   "Keyboard shortcuts are off. Turn them on in Settings to use this one.": "Los atajos de teclado están desactivados. Actívalos en Configuración para usar este.",
   "Another app is already using this shortcut, so it doesn't reach DisplaySwitchr.": "Otra aplicación ya usa este atajo, así que no llega a DisplaySwitchr.",
-  "Switched by keyboard shortcut": "Cambio con atajo de teclado"
+  "Switched by keyboard shortcut": "Cambio con atajo de teclado",
+  "Display arrangement": "Disposición de las pantallas",
+  "Rotated {{degrees}}°": "Girada {{degrees}}°",
+  "Windows decides where these displays sit and which way they're turned. Use current layout to keep the arrangement you have now.": "Windows decide dónde se colocan estas pantallas y hacia dónde están giradas. Usa «Usar el diseño actual» para conservar la disposición que tienes ahora.",
+  "Use current layout": "Usar el diseño actual",
+  "Replaces this setup's displays and audio with how they're set up in Windows now: which displays are on, where each sits, its resolution, rotation and refresh rate, and the playback and recording devices.": "Reemplaza las pantallas y el audio de este perfil por cómo están configurados ahora en Windows: qué pantallas están encendidas, dónde se coloca cada una, su resolución, giro y frecuencia de actualización, y los dispositivos de reproducción y grabación."
 }

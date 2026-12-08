@@ -1,5 +1,6 @@
 using HubDisplaySwitch.Classes;
 using HubDisplaySwitch.Classes.Settings;
+using HubDisplaySwitch.Controls;
 using WinUIAppKit.Localization;
 using HubDisplaySwitch.Models;
 using HubDisplaySwitch.Services;
@@ -428,13 +429,18 @@ public sealed partial class SetupPage : Page
                     return;
                 }
 
-                if (!_setup.Displays.Any(x => Same(x, display)))
+                var own = _setup.Displays.FirstOrDefault(x => Same(x, display));
+                if (own == null)
                 {
-                    _setup.Displays.Add(display);
+                    // Turning a display on changes the set, so the captured arrangement no longer describes it.
+                    _setup.ForgetArrangement();
+                    own = display;
+                    _setup.Displays.Add(own);
                 }
 
-                _setup.MainDisplayId = display.Id.Length > 0 ? display.Id : display.Name;
-                Save(); Rebuild();
+                _setup.SetMain(own);
+                Save();
+                Rebuild();
             };
 
             var grid = new Grid { ColumnSpacing = 16 };
@@ -458,6 +464,29 @@ public sealed partial class SetupPage : Page
                 Background = (Brush)Application.Current.Resources["SubtleFillColorSecondaryBrush"],
             });
         }
+
+        ShowArrangement();
+    }
+
+    /// <summary>
+    /// Draw the captured arrangement, or, when the setup has none (never captured, mirrored, or its displays changed
+    /// since), the note that Windows arranges the displays.
+    /// </summary>
+    private void ShowArrangement()
+    {
+        bool captured = _setup.HasArrangement;
+        ArrangementMap.Visibility = captured ? Visibility.Visible : Visibility.Collapsed;
+        ArrangementNote.Visibility = captured ? Visibility.Collapsed : Visibility.Visible;
+        if (!captured)
+        {
+            return;
+        }
+
+        var main = _setup.Main;
+        var items = _setup.DisplaysMainFirst
+                          .Select(d => new LayoutMap.Item(d.Name, d.Placement!, d == main))
+                          .ToList();
+        ArrangementMap.Show(items);
     }
 
     /// <summary>Editable picker: highest (default) / don't change / the display's rates (when it's on) / a typed number.</summary>
@@ -501,8 +530,13 @@ public sealed partial class SetupPage : Page
         return combo;
     }
 
+    /// <summary>
+    /// Turn a display on or off in this setup. Either way the captured arrangement is dropped, because it no longer
+    /// describes the displays; "Use current layout" captures a new one.
+    /// </summary>
     private void ToggleDisplay(DisplayRef d, bool on)
     {
+        _setup.ForgetArrangement();
         var existing = _setup.Displays.FirstOrDefault(x => Same(x, d));
         if (on && existing == null)
         {
@@ -541,6 +575,7 @@ public sealed partial class SetupPage : Page
 
         _setup.Mirror = MirrorSwitch.IsOn;
         Save();
+        ShowArrangement();
     }
 
     // ── Audio ────────────────────────────────────────────────────────────
@@ -650,6 +685,25 @@ public sealed partial class SetupPage : Page
 
         var device = devices.FirstOrDefault(a => a.Id == id);
         return device != null ? (device.Id, device.Name) : (oldId, oldName);   // "(not found)" entry keeps the saved one
+    }
+
+    /// <summary>
+    /// "Use current layout": replace this setup's displays, arrangement and audio with the ones in use, then show them.
+    /// </summary>
+    private void UseCurrentLayout_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            CurrentLayout.CaptureInto(_setup);
+        }
+        catch (Exception ex)
+        {
+            Logger.Warn(ex, "Couldn't capture the current layout");
+            return;
+        }
+
+        Save();
+        Load();
     }
 
     private void SwitchNow_Click(object sender, RoutedEventArgs e) => MainWindow.Engine.Apply(_setup, SwitchReason.Manual);

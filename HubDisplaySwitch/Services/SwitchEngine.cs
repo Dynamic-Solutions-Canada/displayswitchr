@@ -326,7 +326,8 @@ public sealed class SwitchEngine : IDisposable
 
     /// <summary>
     /// True when the setup is fully in effect already: exactly its displays are on, its main display is
-    /// primary, refresh rates match its preferences, and its playback/recording devices are the defaults.
+    /// primary, each is where it was captured (when the setup has an arrangement), refresh rates match its
+    /// preferences, and its playback/recording devices are the defaults.
     /// Used at startup so restarts (sign-in, updates) don't switch or show a popup when nothing would change.
     /// </summary>
     static bool IsAlreadyApplied(Setup s)
@@ -353,6 +354,11 @@ public sealed class SwitchEngine : IDisposable
             }
 
             if (s.Displays.Count > 1 && s.Main is { } main && !DisplayConfig.IsPrimary(main.Id, main.Name))
+            {
+                return false;
+            }
+
+            if (s.HasArrangement && !ArrangementInPlace(s))
             {
                 return false;
             }
@@ -568,6 +574,12 @@ public sealed class SwitchEngine : IDisposable
         }
     }
 
+    /// <summary>
+    /// Turn on the setup's displays: where they were captured when it has an arrangement, otherwise (or when Windows
+    /// refuses the arrangement) the way Windows arranges them, then make its main display the main one.
+    /// </summary>
+    /// <param name="skipMissing">The last try: turn on the displays that are there, without the missing ones.</param>
+    /// <exception cref="MonitorNotFoundException">A display is missing and <paramref name="skipMissing"/> is false.</exception>
     static void ApplyLayout(Setup s, bool skipMissing)
     {
         var displays = s.DisplaysMainFirst.Select(d => ((string?)d.Id, d.Name)).ToList();
@@ -576,12 +588,63 @@ public sealed class SwitchEngine : IDisposable
             throw new NoDisplaysChosenException();
         }
 
+        // A captured arrangement already puts the main display at (0, 0), so it needs no separate main-display step.
+        if (s.HasArrangement && ApplyArrangement(s, skipMissing))
+        {
+            return;
+        }
+
         DisplayConfig.SetActive(displays, s.Mirror, skipMissing);
         if (!s.Mirror && displays.Count > 1 && s.Main is { } main)
         {
             Thread.Sleep(600);
             DisplayConfig.SetPrimary(main.Id, main.Name);
         }
+    }
+
+    /// <summary>
+    /// Turn on the setup's displays where they were captured. Returns false when the caller should let Windows arrange
+    /// them instead: Windows refused the arrangement, or a display is missing on the last try, when an arrangement
+    /// with a gap in it would be refused anyway.
+    /// </summary>
+    static bool ApplyArrangement(Setup s, bool skipMissing)
+    {
+        var displays = s.DisplaysMainFirst.Select(d => ((string?)d.Id, d.Name, d.Placement!)).ToList();
+        try
+        {
+            if (DisplayConfig.ApplyArrangement(displays))
+            {
+                return true;
+            }
+
+            Logger.Info("'{Setup}' couldn't be arranged as captured; Windows arranges the displays", s.Name);
+            return false;
+        }
+        catch (MonitorNotFoundException ex) when (skipMissing)
+        {
+            Logger.Info("{Message}; Windows arranges the others", ex.Message);
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// True when each display of a setup with an arrangement is where, and as, it was captured. A display that's on
+    /// but somewhere else (landscape where the setup has portrait, say) means the setup isn't in place yet.
+    /// </summary>
+    static bool ArrangementInPlace(Setup s)
+    {
+        var current = DisplayConfig.CaptureLayout().Displays;
+        foreach (var d in s.Displays)
+        {
+            var now = current.FirstOrDefault(c => d.Id.Length > 0 && d.Id.Equals(c.Id, StringComparison.OrdinalIgnoreCase))
+                   ?? current.FirstOrDefault(c => d.Name.Equals(c.Name, StringComparison.OrdinalIgnoreCase));
+            if (now?.Placement is not { } placement || !placement.SameAs(d.Placement!))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>Apply the setup's refresh preference to each of its active displays. Returns a description of each change made.</summary>

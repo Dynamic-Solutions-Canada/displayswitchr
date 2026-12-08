@@ -3,7 +3,8 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:l10n="using:WinUIAppKit.Localization"
-    xmlns:kitc="using:WinUIAppKit.Controls">
+    xmlns:kitc="using:WinUIAppKit.Controls"
+    xmlns:ctl="using:HubDisplaySwitch.Controls">
     <ScrollViewer>
         <StackPanel Style="{StaticResource PageContentStyle}">
 
@@ -39,8 +40,57 @@
                 </Button>
             </Grid>
 
+            <!-- Displays -->
+            <TextBlock l10n:Localize.Text="Displays" Style="{StaticResource FirstSectionHeaderStyle}" />
+            <Border Style="{StaticResource CardBorderStyle}">
+                <StackPanel Spacing="6">
+                    <TextBlock l10n:Localize.Text="Turn on the selected displays and turn everything else off. The main display gets the taskbar and new windows."
+                               Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                    <!-- The captured arrangement, or a note that Windows arranges the displays -->
+                    <ctl:LayoutMap x:Name="ArrangementMap" Margin="0,6,0,0" />
+                    <TextBlock x:Name="ArrangementNote" l10n:Localize.Text="Windows decides where these displays sit and which way they're turned. Use current layout to keep the arrangement you have now."
+                               Margin="0,6,0,0" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                    <StackPanel x:Name="DisplaysPanel" Spacing="6" Margin="0,6,0,0" />
+                    <ToggleSwitch x:Name="MirrorSwitch" l10n:Localize.Header="Mirror (same picture on all selected displays)"
+                                  l10n:Localize.OnContent="kit.settings.on" l10n:Localize.OffContent="kit.settings.off" Toggled="MirrorSwitch_Toggled" Margin="0,6,0,0" />
+                    <Button l10n:Localize.Name="Use current layout" Margin="0,6,0,0" Click="UseCurrentLayout_Click">
+                        <StackPanel Style="{StaticResource IconLabelStyle}">
+                            <FontIcon Glyph="&#xE7F4;" Style="{StaticResource ButtonGlyphStyle}" />
+                            <TextBlock l10n:Localize.Text="Use current layout" />
+                        </StackPanel>
+                    </Button>
+                    <TextBlock l10n:Localize.Text="Replaces this setup's displays and audio with how they're set up in Windows now: which displays are on, where each sits, its resolution, rotation and refresh rate, and the playback and recording devices."
+                               Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+
+            <!-- Audio -->
+            <TextBlock l10n:Localize.Text="Audio" AutomationProperties.AutomationId="AudioHeader" Style="{StaticResource SectionHeaderStyle}" />
+            <Border Style="{StaticResource CardBorderStyle}">
+                <StackPanel Spacing="12">
+                    <TextBlock l10n:Localize.Text="Each device you pick becomes the Windows default, for calls too. A TV's HDMI audio appears a few seconds after its display turns on; the switch waits for it. Choose &quot;Don't change&quot; if another app picks your audio device."
+                               Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                    <Grid ColumnSpacing="12" RowSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <FontIcon Glyph="&#xE767;" FontSize="18" VerticalAlignment="Bottom" Margin="0,0,0,8" />
+                        <ComboBox x:Name="OutputCombo" Grid.Column="1" l10n:Localize.Header="Playback (output)" MinWidth="420" HorizontalAlignment="Left"
+                                  SelectionChanged="OutputCombo_SelectionChanged" />
+                        <FontIcon Grid.Row="1" Glyph="&#xE720;" FontSize="18" VerticalAlignment="Bottom" Margin="0,0,0,8" />
+                        <ComboBox x:Name="InputCombo" Grid.Row="1" Grid.Column="1" l10n:Localize.Header="Recording (input)" MinWidth="420" HorizontalAlignment="Left"
+                                  SelectionChanged="InputCombo_SelectionChanged" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+
             <!-- Automatic switching: off means the setup is used only when picked (tray, flyout, Home Assistant) -->
-            <TextBlock l10n:Localize.Text="Switching" Style="{StaticResource FirstSectionHeaderStyle}" />
+            <TextBlock l10n:Localize.Text="Switching" Style="{StaticResource SectionHeaderStyle}" />
             <Border Style="{StaticResource CardBorderStyle}">
                 <StackPanel Spacing="4">
                     <ToggleSwitch x:Name="AutoSwitch" AutomationProperties.AutomationId="AutoSwitchSetup" l10n:Localize.Header="Switch to this setup automatically"
@@ -96,43 +146,6 @@
                         <kitc:ShortcutRecorder x:Name="KeyRecorder" Grid.Column="1" />
                     </Grid>
                     <TextBlock x:Name="ShortcutNote" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
-                </StackPanel>
-            </Border>
-
-            <!-- Displays -->
-            <TextBlock l10n:Localize.Text="Displays" Style="{StaticResource SectionHeaderStyle}" />
-            <Border Style="{StaticResource CardBorderStyle}">
-                <StackPanel Spacing="6">
-                    <TextBlock l10n:Localize.Text="Turn on the selected displays and turn everything else off. The main display gets the taskbar and new windows."
-                               Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
-                    <StackPanel x:Name="DisplaysPanel" Spacing="6" Margin="0,6,0,0" />
-                    <ToggleSwitch x:Name="MirrorSwitch" l10n:Localize.Header="Mirror (same picture on all selected displays)"
-                                  l10n:Localize.OnContent="kit.settings.on" l10n:Localize.OffContent="kit.settings.off" Toggled="MirrorSwitch_Toggled" Margin="0,6,0,0" />
-                </StackPanel>
-            </Border>
-
-            <!-- Audio -->
-            <TextBlock l10n:Localize.Text="Audio" AutomationProperties.AutomationId="AudioHeader" Style="{StaticResource SectionHeaderStyle}" />
-            <Border Style="{StaticResource CardBorderStyle}">
-                <StackPanel Spacing="12">
-                    <TextBlock l10n:Localize.Text="Each device you pick becomes the Windows default, for calls too. A TV's HDMI audio appears a few seconds after its display turns on; the switch waits for it. Choose &quot;Don't change&quot; if another app picks your audio device."
-                               Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
-                    <Grid ColumnSpacing="12" RowSpacing="12">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
-                        <FontIcon Glyph="&#xE767;" FontSize="18" VerticalAlignment="Bottom" Margin="0,0,0,8" />
-                        <ComboBox x:Name="OutputCombo" Grid.Column="1" l10n:Localize.Header="Playback (output)" MinWidth="420" HorizontalAlignment="Left"
-                                  SelectionChanged="OutputCombo_SelectionChanged" />
-                        <FontIcon Grid.Row="1" Glyph="&#xE720;" FontSize="18" VerticalAlignment="Bottom" Margin="0,0,0,8" />
-                        <ComboBox x:Name="InputCombo" Grid.Row="1" Grid.Column="1" l10n:Localize.Header="Recording (input)" MinWidth="420" HorizontalAlignment="Left"
-                                  SelectionChanged="InputCombo_SelectionChanged" />
-                    </Grid>
                 </StackPanel>
             </Border>
 

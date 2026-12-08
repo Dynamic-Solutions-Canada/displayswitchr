@@ -107,5 +107,10 @@
   "Keyboard shortcut": "キーボード ショートカット",
   "Keyboard shortcuts are off. Turn them on in Settings to use this one.": "キーボード ショートカットはオフです。使うには設定でオンにしてください。",
   "Another app is already using this shortcut, so it doesn't reach DisplaySwitchr.": "別のアプリがこのショートカットを使っているため、DisplaySwitchr に届きません。",
-  "Switched by keyboard shortcut": "キーボード ショートカットで切り替え"
+  "Switched by keyboard shortcut": "キーボード ショートカットで切り替え",
+  "Display arrangement": "ディスプレイの配置",
+  "Rotated {{degrees}}°": "{{degrees}}° 回転",
+  "Windows decides where these displays sit and which way they're turned. Use current layout to keep the arrangement you have now.": "これらのディスプレイの位置と向きは Windows が決めます。今の配置を保つには「現在のレイアウトを使用」を選んでください。",
+  "Use current layout": "現在のレイアウトを使用",
+  "Replaces this setup's displays and audio with how they're set up in Windows now: which displays are on, where each sits, its resolution, rotation and refresh rate, and the playback and recording devices.": "この構成のディスプレイとオーディオを、今の Windows の設定に置き換えます。オンになっているディスプレイ、それぞれの位置、解像度、回転、リフレッシュレート、再生デバイスと録音デバイスが対象です。"
 }

@@ -111,24 +111,14 @@ public static class SettingsManager
     /// <summary>Saves the current settings to disk.</summary>
     public static void SaveSettings() => Store.Save(Current);
 
-    /// <summary>The defaults: one default setup with whatever displays and audio are in use right now.</summary>
+    /// <summary>The defaults: one default setup with the displays, their arrangement and the audio in use right now.</summary>
     private static UserSettings CreateDefaults()
     {
         var s = new UserSettings();
         var desk = new Setup { Name = UiText.Get("Desk"), Glyph = Glyphs.Desktop, IsDefault = true };
         try
         {
-            foreach (var m in DisplayConfig.GetMonitors().Where(m => m.Active))
-            {
-                desk.Displays.Add(new DisplayRef { Id = m.Id, Name = m.Name });
-            }
-
-            desk.MainDisplayId = desk.Displays.FirstOrDefault()?.Id ?? "";
-            if (AudioDevices.CurrentDefault() is { } a)
-            {
-                desk.AudioId = a.Id;
-                desk.AudioName = a.Name;
-            }
+            CurrentLayout.CaptureInto(desk);
         }
         catch (Exception ex)
         {

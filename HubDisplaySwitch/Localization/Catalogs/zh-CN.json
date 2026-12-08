@@ -107,5 +107,10 @@
   "Keyboard shortcut": "键盘快捷键",
   "Keyboard shortcuts are off. Turn them on in Settings to use this one.": "键盘快捷键已关闭。请在设置中开启以使用此快捷键。",
   "Another app is already using this shortcut, so it doesn't reach DisplaySwitchr.": "另一个应用已在使用此快捷键，因此 DisplaySwitchr 收不到它。",
-  "Switched by keyboard shortcut": "通过键盘快捷键切换"
+  "Switched by keyboard shortcut": "通过键盘快捷键切换",
+  "Display arrangement": "显示器排列",
+  "Rotated {{degrees}}°": "已旋转 {{degrees}}°",
+  "Windows decides where these displays sit and which way they're turned. Use current layout to keep the arrangement you have now.": "这些显示器的位置和方向由 Windows 决定。选择“使用当前布局”可保留现在的排列。",
+  "Use current layout": "使用当前布局",
+  "Replaces this setup's displays and audio with how they're set up in Windows now: which displays are on, where each sits, its resolution, rotation and refresh rate, and the playback and recording devices.": "用 Windows 当前的设置替换此方案的显示器和音频：哪些显示器开启、各自的位置、分辨率、旋转和刷新率，以及播放和录制设备。"
 }

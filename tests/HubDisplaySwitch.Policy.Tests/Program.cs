@@ -69,6 +69,14 @@ var scenarios = new List<(string Name, Action Body)>
     ("a switch while the PC is locked still happens, and the log says it was locked", SwitchWhileLockedIsLogged),
     ("with the popup turned off, switching shows nothing", PopupOff),
 
+    // Captured arrangements ("Use current layout")
+    ("a captured arrangement puts each display where it was, rotation included", ArrangementApplied),
+    ("an arrangement Windows refuses falls back to Windows' own", ArrangementRefusedFallsBack),
+    ("a display missing from an arrangement is waited for, then the others come on as Windows arranges them", ArrangementMissingDisplay),
+    ("at startup, a display in the wrong place or turned the wrong way means the setup isn't in place", ArrangementCheckedAtStartup),
+    ("an arrangement is used only when every display has a place and the setup doesn't mirror", ArrangementApplicability),
+    ("a new main display moves the arrangement so the main one is at the origin", ArrangementNewMain),
+
     // Home Assistant's "Setup" select
     ("Home Assistant lists the setups in order, each mapped back to its setup", HomeAssistantOptionsInOrder),
     ("repeated and blank setup names get distinct options in Home Assistant", HomeAssistantOptionsDistinct),
@@ -100,6 +108,122 @@ foreach (var (name, body) in scenarios)
 
 Console.WriteLine($"All {scenarios.Count} scenarios passed.");
 return 0;
+
+// ── Scenarios: captured arrangements ───────────────────────────────────
+
+// The Couch setup as captured: the TV as main, landscape, and the desk monitor to its right in portrait.
+static void CaptureCouch(World world)
+{
+    var couch = world.Setup("Couch");
+    couch.Displays = new List<DisplayRef>
+    {
+        new() { Id = "tv", Name = "LG TV", Placement = new DisplayPlacement { X = 0, Y = 0, Width = 3840, Height = 2160 } },
+        new() { Id = "desk", Name = "BenQ", Placement = new DisplayPlacement { X = 3840, Y = 0, Width = 3840, Height = 2160, Rotation = 90 } },
+    };
+    couch.MainDisplayId = "tv";
+}
+
+void ArrangementApplied()
+{
+    var world = World.StartedOnDesk();
+    CaptureCouch(world);
+    DisplayConfig.Calls.Clear();
+    world.Plug(CouchHub);
+
+    Check(DisplayConfig.Calls.SequenceEqual(new[] { "arrangement:LG TV+BenQ" }), "the arrangement was applied, with no separate main-display step: " + string.Join(", ", DisplayConfig.Calls));
+    Check(World.Screen("BenQ").Placement is { X: 3840, Rotation: 90 }, "the desk monitor is to the right, in portrait");
+    Check(DisplayConfig.PrimaryId == "tv", "the TV is the main display");
+    Check(World.Screen("LG TV").Hz == 120, "the TV still gets its highest rate");
+    Check(world.LastPopup.State == OsdState.Done, "the switch finished");
+}
+
+void ArrangementRefusedFallsBack()
+{
+    var world = World.StartedOnDesk();
+    CaptureCouch(world);
+    DisplayConfig.RefuseArrangement = true;
+    DisplayConfig.Calls.Clear();
+    world.Plug(CouchHub);
+
+    Check(DisplayConfig.Calls.SequenceEqual(new[] { "arrangement refused", "layout:LG TV+BenQ", "primary:LG TV" }), "Windows arranged the displays instead: " + string.Join(", ", DisplayConfig.Calls));
+    Check(World.Screen("LG TV").Active && World.Screen("BenQ").Active, "both displays are on");
+    Check(world.LastPopup.State == OsdState.Done, "the switch finished without an error");
+}
+
+void ArrangementMissingDisplay()
+{
+    var world = World.StartedOnDesk();
+    CaptureCouch(world);
+    World.Screen("LG TV").Connected = false;
+    DisplayConfig.Calls.Clear();
+    world.Plug(CouchHub, settle: false);
+    world.Queue.Advance(6_000);
+    Check(world.LastPopup.Title == "Waiting for LG TV…", "the popup says it's waiting for the TV");
+
+    world.RunSequence();
+    Check(DisplayConfig.Calls.Contains("layout:BenQ"), "after the wait, the desk monitor came on as Windows arranges it: " + string.Join(", ", DisplayConfig.Calls));
+    Check(!DisplayConfig.Calls.Any(c => c.StartsWith("arrangement:")), "no arrangement with a gap in it was applied");
+}
+
+void ArrangementCheckedAtStartup()
+{
+    // Desk captured with the monitor in portrait; it is on and main, at its rate, but Windows shows it landscape.
+    var world = new World();
+    var desk = World.Screen("BenQ");
+    world.Setup("Desk").Displays[0].Placement = new DisplayPlacement { Width = 3840, Height = 2160, Rotation = 90 };
+    desk.Active = true;
+    desk.Hz = 144;
+    desk.Placement = new DisplayPlacement { Width = 3840, Height = 2160 };
+    DisplayConfig.PrimaryId = desk.Id;
+    AudioDevices.Defaults[AudioFlow.Output] = "speakers";
+
+    world.Engine.Start();
+    world.RunSequence();
+    Check(DisplayConfig.Calls.SequenceEqual(new[] { "arrangement:BenQ" }), "the setup was applied to turn the monitor: " + string.Join(", ", DisplayConfig.Calls));
+    Check(desk.Placement is { Rotation: 90 }, "the monitor is in portrait");
+
+    // Started again with everything in place, nothing changes.
+    var again = new World();
+    again.Setup("Desk").Displays[0].Placement = new DisplayPlacement { Width = 3840, Height = 2160, Rotation = 90 };
+    DisplayConfig.Screens.Clear();
+    DisplayConfig.Screens.Add(desk);
+    DisplayConfig.Calls.Clear();
+    again.Engine.Start();
+    again.RunSequence();
+    Check(DisplayConfig.Calls.Count == 0, "a setup already in place was left alone: " + string.Join(", ", DisplayConfig.Calls));
+}
+
+void ArrangementApplicability()
+{
+    var world = new World();
+    CaptureCouch(world);
+    var couch = world.Setup("Couch");
+    Check(couch.HasArrangement, "every display has a place");
+
+    couch.Mirror = true;
+    Check(!couch.HasArrangement, "a mirrored setup leaves the arrangement to Windows");
+    couch.Mirror = false;
+
+    couch.Displays.Add(new DisplayRef { Id = "proj", Name = "Projector" });
+    Check(!couch.HasArrangement, "a display added by hand, with no place, leaves the arrangement to Windows");
+
+    couch.ForgetArrangement();
+    Check(couch.Displays.All(d => d.Placement == null), "forgetting the arrangement clears every place");
+    Check(!world.Setup("Bedroom").HasArrangement, "a setup never captured has no arrangement");
+}
+
+void ArrangementNewMain()
+{
+    var world = new World();
+    CaptureCouch(world);
+    var couch = world.Setup("Couch");
+    var desk = couch.Displays.Single(d => d.Id == "desk");
+    couch.SetMain(desk);
+
+    Check(couch.MainDisplayId == "desk", "the desk monitor is the main display");
+    Check(desk.Placement is { X: 0, Y: 0 }, "it sits at the origin");
+    Check(couch.Displays.Single(d => d.Id == "tv").Placement is { X: -3840, Y: 0 }, "the TV kept its place to the left");
+}
 
 // ── Scenarios: Home Assistant's "Setup" select ──────────────────────────
 

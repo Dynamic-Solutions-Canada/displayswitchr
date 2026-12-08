@@ -107,5 +107,10 @@
   "Keyboard shortcut": "Tastenkombination",
   "Keyboard shortcuts are off. Turn them on in Settings to use this one.": "Tastenkombinationen sind aus. Schalte sie in den Einstellungen ein, um diese zu nutzen.",
   "Another app is already using this shortcut, so it doesn't reach DisplaySwitchr.": "Eine andere App nutzt diese Tastenkombination bereits, daher erreicht sie DisplaySwitchr nicht.",
-  "Switched by keyboard shortcut": "Per Tastenkombination umgeschaltet"
+  "Switched by keyboard shortcut": "Per Tastenkombination umgeschaltet",
+  "Display arrangement": "Anordnung der Bildschirme",
+  "Rotated {{degrees}}°": "Gedreht um {{degrees}}°",
+  "Windows decides where these displays sit and which way they're turned. Use current layout to keep the arrangement you have now.": "Windows entscheidet, wo diese Bildschirme stehen und wie sie gedreht sind. Mit „Aktuelles Layout übernehmen“ behältst du die jetzige Anordnung.",
+  "Use current layout": "Aktuelles Layout übernehmen",
+  "Replaces this setup's displays and audio with how they're set up in Windows now: which displays are on, where each sits, its resolution, rotation and refresh rate, and the playback and recording devices.": "Ersetzt die Bildschirme und das Audio dieses Setups durch die aktuellen Einstellungen in Windows: welche Bildschirme an sind, wo jeder steht, seine Auflösung, Drehung und Bildwiederholrate sowie die Wiedergabe- und Aufnahmegeräte."
 }

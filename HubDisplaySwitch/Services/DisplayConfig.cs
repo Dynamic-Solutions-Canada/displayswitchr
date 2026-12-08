@@ -17,9 +17,10 @@ public sealed record DisplayState(string Id, string Name, bool Active, int Width
 
 /// <summary>
 /// Display layout control via the Windows CCD API (QueryDisplayConfig / SetDisplayConfig, the same API Win+P uses)
-/// plus the legacy ChangeDisplaySettingsEx API for refresh rate changes.
+/// plus the legacy ChangeDisplaySettingsEx API for refresh rate changes. Capturing and applying a whole arrangement
+/// ("Use current layout") is in DisplayConfig.Arrangement.cs.
 /// </summary>
-public static class DisplayConfig
+public static partial class DisplayConfig
 {
     private static readonly NLog.Logger Logger = NLog.LogManager.GetCurrentClassLogger();
 
@@ -41,8 +42,8 @@ public static class DisplayConfig
     struct PathInfo { public SourceInfo source; public TargetInfo target; public uint flags; }
 
     /// <summary>
-    /// DISPLAYCONFIG_MODE_INFO. Only a source mode's desktop position is read or written here; the rest of the
-    /// union (target timings, desktop image) passes through untouched.
+    /// DISPLAYCONFIG_MODE_INFO. Only a source mode (a display's desktop: its size, pixel format and position) is read
+    /// or written here; the rest of the union (target timings, desktop image) passes through untouched.
     /// </summary>
     [StructLayout(LayoutKind.Explicit, Size = 64)]
     struct ModeInfo
@@ -50,11 +51,14 @@ public static class DisplayConfig
         [FieldOffset(0)] public uint infoType;
         [FieldOffset(4)] public uint id;
         [FieldOffset(8)] public LUID adapterId;
+        [FieldOffset(16)] public uint sourceWidth;
+        [FieldOffset(20)] public uint sourceHeight;
+        [FieldOffset(24)] public uint pixelFormat;
         [FieldOffset(28)] public int sourceX;
         [FieldOffset(32)] public int sourceY;
     }
 
-    const uint MODE_INFO_TYPE_SOURCE = 1;
+    const uint MODE_INFO_TYPE_SOURCE = 1, PIXEL_FORMAT_32BPP = 4;
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     struct TargetName
@@ -146,6 +150,10 @@ public static class DisplayConfig
         return DisplayConfigGetDeviceInfo(ref n) == 0 ? n.gdiName : null;
     }
 
+    /// <summary>The id a monitor is known by: its device path, or adapter and target when Windows gives none.</summary>
+    static string MonitorId(TargetInfo t, TargetName n) =>
+        string.IsNullOrEmpty(n.devicePath) ? $"{t.adapterId.Low}:{t.id}" : n.devicePath;
+
     static string FriendlyName(TargetName n) => string.IsNullOrWhiteSpace(n.friendlyName) ? "Unknown display" : n.friendlyName;
 
     /// <summary>True if the target is the requested monitor: match by device path, else by name.</summary>
@@ -167,7 +175,7 @@ public static class DisplayConfig
             }
 
             var n = GetTargetName(p.target);
-            string key = string.IsNullOrEmpty(n.devicePath) ? $"{p.target.adapterId.Low}:{p.target.id}" : n.devicePath;
+            string key = MonitorId(p.target, n);
             bool active = (p.flags & PATH_ACTIVE) != 0;
             result[key] = result.TryGetValue(key, out var existing)
                 ? existing with { Active = existing.Active || active }
@@ -190,54 +198,38 @@ public static class DisplayConfig
 
         if (monitors.Count == 1 && !mirror) { ShowOnly(monitors[0].id, monitors[0].name); return; }
 
-        var all = Query(QDC_ALL_PATHS).Where(p => p.target.targetAvailable != 0)
-                                      .Select(p => (path: p, name: GetTargetName(p.target))).ToList();
+        var picker = new PathPicker(Query(QDC_ALL_PATHS));
         var submitted = new List<SubmittedPath>();
-        var usedSources = new HashSet<(uint, int, uint)>();
-        var usedTargets = new HashSet<(uint, int, uint)>();
         (uint, int, uint)? mirrorSource = null;
 
         foreach (var (id, name) in monitors)
         {
-            var c = all.Where(x => IsMonitor(x.name, id, name, true)).ToList();
-            if (c.Count == 0)
+            PathPicker.Picked? pick;
+            try
             {
-                c = all.Where(x => IsMonitor(x.name, id, name, false)).ToList();
+                pick = picker.Pick(id, name, mirror ? mirrorSource : null);
+            }
+            catch (MonitorNotFoundException) when (skipMissing)
+            {
+                continue;
             }
 
-            c = c.Where(x => !usedTargets.Contains(Key(x.path.target.adapterId, x.path.target.id))).ToList();
-            if (c.Count == 0)
+            if (pick is not { } picked)
             {
                 if (skipMissing)
                 {
                     continue;
                 }
 
-                throw new MonitorNotFoundException(name);
+                throw new InvalidOperationException($"No free video output for '{name}'");
             }
 
-            // Prefer the monitor's current path, then any path whose source is still free.
-            var ordered = c.OrderByDescending(x => (x.path.flags & PATH_ACTIVE) != 0)
-                           .Cast<(PathInfo path, TargetName name)?>().ToList();
-            (PathInfo path, TargetName name)? pick = null;
-            if (mirror && mirrorSource is { } ms)
-            {
-                pick = ordered.FirstOrDefault(x => Key(x!.Value.path.source.adapterId, x.Value.path.source.id) == ms);
-            }
-
-            pick ??= ordered.FirstOrDefault(x => !usedSources.Contains(Key(x!.Value.path.source.adapterId, x.Value.path.source.id)));
-            if (pick == null) { if (skipMissing) { continue; } throw new InvalidOperationException($"No free video output for '{name}'"); }
-
-            var (path, pathName) = pick.Value;
-            bool wasActive = (path.flags & PATH_ACTIVE) != 0;
-            var src = Key(path.source.adapterId, path.source.id);
-            usedSources.Add(src);
-            usedTargets.Add(Key(path.target.adapterId, path.target.id));
-            mirrorSource ??= src;
+            var path = picked.Path;
+            mirrorSource ??= Key(path.source.adapterId, path.source.id);
             path.flags = PATH_ACTIVE;
             path.source.modeInfoIdx = IDX_INVALID;
             path.target.modeInfoIdx = IDX_INVALID;
-            submitted.Add(new SubmittedPath(path, pathName, wasActive));
+            submitted.Add(new SubmittedPath(path, picked.Name, picked.WasActive));
         }
         if (submitted.Count == 0)
         {
@@ -314,30 +306,84 @@ public static class DisplayConfig
 
     static (uint, int, uint) Key(LUID adapter, uint id) => (adapter.Low, adapter.High, id);
 
+    /// <summary>
+    /// Chooses the path that turns each display on, one display at a time, from every path Windows reports. A display
+    /// can be reached through several paths (one per video output it could use); each output and each display is
+    /// used once.
+    /// </summary>
+    sealed class PathPicker
+    {
+        /// <summary>A chosen path, its display's name, and whether it was on before the switch.</summary>
+        public readonly record struct Picked(PathInfo Path, TargetName Name, bool WasActive);
+
+        readonly List<(PathInfo path, TargetName name)> _available;
+        readonly HashSet<(uint, int, uint)> _usedSources = new();
+        readonly HashSet<(uint, int, uint)> _usedTargets = new();
+
+        /// <param name="all">The paths from <c>QDC_ALL_PATHS</c>; those to displays Windows can't see are ignored.</param>
+        public PathPicker(PathInfo[] all)
+        {
+            _available = all.Where(p => p.target.targetAvailable != 0)
+                            .Select(p => (path: p, name: GetTargetName(p.target)))
+                            .ToList();
+        }
+
+        /// <summary>
+        /// The path for a display, matched by device path and then by name. Its current path comes first, then any
+        /// path whose video output is still free.
+        /// </summary>
+        /// <param name="shareSource">For mirroring: prefer the path on this output, which an earlier display uses.</param>
+        /// <returns>The path, or null when the display is there but every output that reaches it is taken.</returns>
+        /// <exception cref="MonitorNotFoundException">The display isn't connected or is switched off.</exception>
+        public Picked? Pick(string? id, string name, (uint, int, uint)? shareSource)
+        {
+            var candidates = _available.Where(x => IsMonitor(x.name, id, name, true)).ToList();
+            if (candidates.Count == 0)
+            {
+                candidates = _available.Where(x => IsMonitor(x.name, id, name, false)).ToList();
+            }
+
+            candidates = candidates.Where(x => !_usedTargets.Contains(Key(x.path.target.adapterId, x.path.target.id)))
+                                   .OrderByDescending(x => (x.path.flags & PATH_ACTIVE) != 0)
+                                   .ToList();
+            if (candidates.Count == 0)
+            {
+                throw new MonitorNotFoundException(name);
+            }
+
+            int index = -1;
+            if (shareSource is { } shared)
+            {
+                index = candidates.FindIndex(x => Key(x.path.source.adapterId, x.path.source.id) == shared);
+            }
+
+            if (index < 0)
+            {
+                index = candidates.FindIndex(x => !_usedSources.Contains(Key(x.path.source.adapterId, x.path.source.id)));
+            }
+
+            if (index < 0)
+            {
+                return null;
+            }
+
+            var (path, pathName) = candidates[index];
+            _usedSources.Add(Key(path.source.adapterId, path.source.id));
+            _usedTargets.Add(Key(path.target.adapterId, path.target.id));
+            return new Picked(path, pathName, (path.flags & PATH_ACTIVE) != 0);
+        }
+    }
+
     /// <summary>Show the desktop on this monitor only. Throws if the monitor is not connected/on.</summary>
     public static void ShowOnly(string? id, string name)
     {
-        var all = Query(QDC_ALL_PATHS).Where(p => p.target.targetAvailable != 0).ToList();
-        // Prefer the monitor's currently active path, otherwise any path that drives it.
-        var withNames = all.Select(p => (path: p, name: GetTargetName(p.target))).ToList();
-        var candidates = withNames.Where(x => IsMonitor(x.name, id, name, true)).ToList();
-        if (candidates.Count == 0)
-        {
-            candidates = withNames.Where(x => IsMonitor(x.name, id, name, false)).ToList();
-        }
-
-        if (candidates.Count == 0)
-        {
-            throw new MonitorNotFoundException(name);
-        }
-
-        var activeOnes = candidates.Where(x => (x.path.flags & PATH_ACTIVE) != 0).ToList();
-        var (path, pathName) = activeOnes.Count > 0 ? activeOnes[0] : candidates[0];
-        bool wasActive = (path.flags & PATH_ACTIVE) != 0;
+        // A single display always has a free output, so a pick only fails when the display isn't there.
+        var picked = new PathPicker(Query(QDC_ALL_PATHS)).Pick(id, name, null) ?? throw new MonitorNotFoundException(name);
+        var path = picked.Path;
         path.flags = PATH_ACTIVE;
         path.source.modeInfoIdx = IDX_INVALID;
         path.target.modeInfoIdx = IDX_INVALID;
-        ApplyPaths(new[] { new SubmittedPath(path, pathName, wasActive) });
+        ApplyPaths(new[] { new SubmittedPath(path, picked.Name, picked.WasActive) });
     }
 
     /// <summary>Extend the desktop across all connected monitors, with this one as the main display.</summary>

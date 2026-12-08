@@ -2,6 +2,7 @@ using HubDisplaySwitch.Classes;
 using HubDisplaySwitch.Classes.Settings;
 using HubDisplaySwitch.Models;
 using HubDisplaySwitch.Pages;
+using HubDisplaySwitch.Services;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -21,6 +22,8 @@ public sealed partial class SettingsWindow : Window
     // The "Add setup" action item's tag. Setup items are tagged with the setup's id (a GUID), so neither
     // can collide with each other or with the shell's own tags.
     private const string AddTag = "add";
+
+    private static readonly NLog.Logger Logger = NLog.LogManager.GetCurrentClassLogger();
 
     private static SettingsWindow? _instance;
 
@@ -139,8 +142,9 @@ public sealed partial class SettingsWindow : Window
     }
 
     /// <summary>
-    /// "Add setup": a new setup, saved and shown. The first one is the default; any other starts as pick-only, which is
-    /// what a setup with no hub is, until the user adds a hub to it.
+    /// "Add setup": a new setup, saved and shown, starting from the displays, arrangement and audio in use right now. The
+    /// first one is the default; any other starts as pick-only, which is what a setup with no hub is, until the user
+    /// adds a hub to it.
     /// </summary>
     private void OnActionInvoked(string tag)
     {
@@ -154,6 +158,16 @@ public sealed partial class SettingsWindow : Window
         {
             setup.IsDefault = true;
             setup.ManualOnly = false;
+        }
+
+        try
+        {
+            CurrentLayout.CaptureInto(setup);
+        }
+        catch (Exception ex)
+        {
+            // Still add it: the user can pick the displays by hand.
+            Logger.Warn(ex, "Couldn't capture the current layout for the new setup");
         }
 
         SettingsManager.Current.Setups.Add(setup);

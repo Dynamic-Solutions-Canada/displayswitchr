@@ -29,6 +29,7 @@ For anyone who uses one PC in more than one place, like at a desk and on a TV. S
 ## Features
 
 - **Setups:** each setup chooses which displays are on, the main display, the refresh rate for each, and the playback device and microphone. Displays can mirror, and the refresh rate and audio devices can each be left unchanged.
+- **Use current layout:** arrange your displays in Windows, then one button records the whole arrangement into a setup: which displays are on, where each sits, its resolution, rotation and refresh rate, and the audio devices. The setup page draws the arrangement, and new setups start from the one you have.
 - **Switch your way:** pick a setup from the tray, let Home Assistant pick it, or have it switch automatically. Each setup chooses: only when you pick it, when one of its USB hubs connects, or as the default when no hub setup is active.
 - **Built for TVs:** the app waits for a TV to wake, waits for its HDMI audio to appear, keeps setting the refresh rate and audio device until they hold, and checks again afterwards in case the TV drops back to 60 Hz. Switch while the TV is still off and it gets its full refresh rate when you turn it on.
 - **From the tray:** click the tray icon for a tile per setup; right-click for a quick menu with your setups, Settings, Open logs folder and Exit. While a setup uses a hub, the flyout and menu can also pause automatic switching.
@@ -52,7 +53,7 @@ DisplaySwitchr collects no telemetry or crash reports.
 
 ## How it works
 
-Switching starts as soon as you sign in to Windows; the sign-in screen keeps your last layout. A display a setup turns back on returns the way Windows last arranged it alongside the same displays, rotation and position included, so a monitor kept in portrait stays in portrait. Settings apply and save as soon as you change them.
+Switching starts as soon as you sign in to Windows; the sign-in screen keeps your last layout. A setup made with "Use current layout" puts each display back where it was recorded, rotation included. Without one, a display a setup turns back on returns the way Windows last arranged it alongside the same displays, so a monitor kept in portrait stays in portrait. Settings apply and save as soon as you change them.
 
 On Windows 10, the tray icon may start among the hidden icons (the arrow next to the clock). Drag it onto the taskbar to keep it in view.
 

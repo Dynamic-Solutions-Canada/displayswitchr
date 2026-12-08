@@ -11,12 +11,14 @@ Covers:
 - Home Assistant's "Setup" select (`Services/HomeAssistant/SetupOptions.cs`): setups listed in order and mapped back, repeated and blank names made distinct, and a re-read only when the names or their order change (a setup re-added under the same name just remaps).
 - The switch sequence: waiting for a sleeping TV, giving up on a display that never appears, a setup with no displays, HDMI audio that appears after its display, a TV dropping back to 60 Hz afterwards, and the popup turned off.
 - Displays waking up after a switch: a TV that offered only 60 Hz while off set to its full rate when it's turned on, a rate changed by hand kept, no re-check for an unrelated USB device or for the switch's own display changes, and none while paused.
+- Captured arrangements ("Use current layout"): each display placed and rotated as captured with no separate main-display step, Windows' own arrangement when Windows refuses it or when a display is still missing after the wait, a display in the wrong place or turned the wrong way not counting as "already in place", when an arrangement is used at all (every display placed, not mirrored), and a new main display moving the arrangement to the origin. These scenarios use two displays, because the arrangement path has no 600 ms wait.
 - Session locks: a switch while the PC is locked still happens and is logged as made while locked.
 
 Does not prove:
 
 - That the CCD display calls, `ChangeDisplaySettingsEx`, Core Audio, the undocumented `IPolicyConfig` or WMI behave as the stand-ins do. The display and audio stand-ins are small models of what the engine expects, not of Windows.
-- Mirrored and multi-display layouts (the engine waits 600 ms on a real thread between the layout and the primary display, so the scenarios use one display per setup), and the "already in place" check for those.
+- That Windows accepts a captured arrangement as the stand-in does, or that capture reads it back unchanged; that needs real displays (see the manual checks).
+- Mirrored and multi-display layouts without a captured arrangement (the engine waits 600 ms on a real thread between the layout and the primary display, so the scenarios use one display per setup), and the "already in place" check for those.
 - Anything on screen: the popup, the flyout, the settings pages or the tray. Those need the installed app; see the manual checks in [docs/development.md](../../docs/development.md).
 
 Run with `npm test`, or alone with `external/winui-app-kit/scripts/dotnet run --project tests/HubDisplaySwitch.Policy.Tests`.

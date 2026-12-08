@@ -107,5 +107,10 @@
   "Keyboard shortcut": "Raccourci clavier",
   "Keyboard shortcuts are off. Turn them on in Settings to use this one.": "Les raccourcis clavier sont désactivés. Activez-les dans Paramètres pour utiliser celui-ci.",
   "Another app is already using this shortcut, so it doesn't reach DisplaySwitchr.": "Une autre application utilise déjà ce raccourci, qui n’atteint donc pas DisplaySwitchr.",
-  "Switched by keyboard shortcut": "Basculement par raccourci clavier"
+  "Switched by keyboard shortcut": "Basculement par raccourci clavier",
+  "Display arrangement": "Disposition des écrans",
+  "Rotated {{degrees}}°": "Pivoté de {{degrees}}°",
+  "Windows decides where these displays sit and which way they're turned. Use current layout to keep the arrangement you have now.": "Windows décide où se placent ces écrans et dans quel sens ils sont tournés. Utilisez « Utiliser la disposition actuelle » pour garder la disposition que vous avez maintenant.",
+  "Use current layout": "Utiliser la disposition actuelle",
+  "Replaces this setup's displays and audio with how they're set up in Windows now: which displays are on, where each sits, its resolution, rotation and refresh rate, and the playback and recording devices.": "Remplace les écrans et l’audio de cette configuration par leur réglage actuel dans Windows : les écrans allumés, la place de chacun, sa résolution, son orientation et sa fréquence d’actualisation, ainsi que les périphériques de lecture et d’enregistrement."
 }

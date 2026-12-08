@@ -107,5 +107,10 @@
   "Keyboard shortcut": "Keyboard shortcut",
   "Keyboard shortcuts are off. Turn them on in Settings to use this one.": "Keyboard shortcuts are off. Turn them on in Settings to use this one.",
   "Another app is already using this shortcut, so it doesn't reach DisplaySwitchr.": "Another app is already using this shortcut, so it doesn't reach DisplaySwitchr.",
-  "Switched by keyboard shortcut": "Switched by keyboard shortcut"
+  "Switched by keyboard shortcut": "Switched by keyboard shortcut",
+  "Display arrangement": "Display arrangement",
+  "Rotated {{degrees}}°": "Rotated {{degrees}}°",
+  "Windows decides where these displays sit and which way they're turned. Use current layout to keep the arrangement you have now.": "Windows decides where these displays sit and which way they're turned. Use current layout to keep the arrangement you have now.",
+  "Use current layout": "Use current layout",
+  "Replaces this setup's displays and audio with how they're set up in Windows now: which displays are on, where each sits, its resolution, rotation and refresh rate, and the playback and recording devices.": "Replaces this setup's displays and audio with how they're set up in Windows now: which displays are on, where each sits, its resolution, rotation and refresh rate, and the playback and recording devices."
 }

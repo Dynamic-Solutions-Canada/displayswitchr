@@ -20,6 +20,49 @@ public sealed class DisplayRef
     public string Name { get; set; } = "";
     /// <summary>Refresh preference in this setup: 0 = highest available, -1 = don't change, &gt;0 = that rate (or the closest lower one).</summary>
     public int RefreshRate { get; set; }
+
+    /// <summary>
+    /// Where this display sits, its resolution and rotation, as captured with "Use current layout". Null when the
+    /// setup leaves the arrangement to Windows (see <see cref="Setup.HasArrangement"/>).
+    /// </summary>
+    public DisplayPlacement? Placement { get; set; }
+}
+
+/// <summary>
+/// One display's place in a captured arrangement, in desktop pixels. Stored as plain values, because the adapter ids
+/// Windows uses to describe an arrangement change every boot.
+/// </summary>
+public sealed class DisplayPlacement
+{
+    /// <summary>Left edge on the desktop; the main display is at (0, 0).</summary>
+    public int X { get; set; }
+    public int Y { get; set; }
+
+    /// <summary>
+    /// The resolution as Windows reports it before rotation: a 4K screen turned to portrait is 3840 × 2160 with a
+    /// <see cref="Rotation"/> of 90. <see cref="FootprintWidth"/> is the space it takes on the desktop.
+    /// </summary>
+    public int Width { get; set; }
+    public int Height { get; set; }
+
+    /// <summary>Clockwise rotation in degrees: 0, 90, 180 or 270.</summary>
+    public int Rotation { get; set; }
+
+    /// <summary>True when the display is turned on its side, so its desktop footprint swaps width and height.</summary>
+    [JsonIgnore]
+    public bool Sideways => Rotation is 90 or 270;
+
+    /// <summary>Width the display takes on the desktop, after rotation.</summary>
+    [JsonIgnore]
+    public int FootprintWidth => Sideways ? Height : Width;
+
+    /// <summary>Height the display takes on the desktop, after rotation.</summary>
+    [JsonIgnore]
+    public int FootprintHeight => Sideways ? Width : Height;
+
+    /// <summary>True when both describe the same position, resolution and rotation.</summary>
+    public bool SameAs(DisplayPlacement other) =>
+        X == other.X && Y == other.Y && Width == other.Width && Height == other.Height && Rotation == other.Rotation;
 }
 
 /// <summary>A place you use the PC from: which hub(s) trigger it, which displays are on, and where audio goes.</summary>
@@ -75,6 +118,45 @@ public sealed class Setup
     /// <summary>Displays with the main one first.</summary>
     [JsonIgnore]
     public IEnumerable<DisplayRef> DisplaysMainFirst => Main is { } m ? Displays.Where(d => d != m).Prepend(m) : Displays;
+
+    /// <summary>
+    /// True when switching places each display where it was captured ("Use current layout"): every display has a
+    /// placement and the setup extends rather than mirrors. Otherwise Windows arranges the displays, as it does for
+    /// a setup made before captures existed, or one whose displays were changed by hand after its capture.
+    /// </summary>
+    [JsonIgnore]
+    public bool HasArrangement => !Mirror && Displays.Count > 0 && Displays.All(d => d.Placement != null);
+
+    /// <summary>Drop the captured arrangement, so Windows arranges the displays again.</summary>
+    public void ForgetArrangement()
+    {
+        foreach (var d in Displays)
+        {
+            d.Placement = null;
+        }
+    }
+
+    /// <summary>
+    /// Make <paramref name="main"/> the main display. With a captured arrangement, every display moves by the same
+    /// amount so the main one sits at (0, 0), where Windows puts its main display, and the others keep their places
+    /// around it.
+    /// </summary>
+    /// <param name="main">One of this setup's displays.</param>
+    public void SetMain(DisplayRef main)
+    {
+        MainDisplayId = main.Id.Length > 0 ? main.Id : main.Name;
+        if (main.Placement is not { } origin || (origin.X == 0 && origin.Y == 0))
+        {
+            return;
+        }
+
+        int dx = origin.X, dy = origin.Y;
+        foreach (var p in Displays.Select(d => d.Placement).OfType<DisplayPlacement>())
+        {
+            p.X -= dx;
+            p.Y -= dy;
+        }
+    }
 
     public string DescribeDisplays()
     {

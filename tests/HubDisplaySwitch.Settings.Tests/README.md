@@ -5,7 +5,7 @@ Checks how the settings file loads, upgrades and resets (CONF-3, CONF-4; see [.a
 Covers:
 
 - A first run, which writes the file with the current schema version.
-- Every file an existing install can have: one from before schema versions (setups kept, the old `Version` number dropped, the original kept as `settings.json.v0.bak`), zero setups (a valid state, not an unreadable file), and the first two-state format (converted into a default Desk setup and a hub-triggered TV setup, with the hub, refresh rate and the display's own audio), a version 1 file whose setups with no hub become pick-only, and keyboard shortcuts keeping "default" apart from "removed".
+- Every file an existing install can have: one from before schema versions (setups kept, the old `Version` number dropped, the original kept as `settings.json.v0.bak`), zero setups (a valid state, not an unreadable file), and the first two-state format (converted into a default Desk setup and a hub-triggered TV setup, with the hub, refresh rate and the display's own audio), a version 1 file whose setups with no hub become pick-only, keyboard shortcuts keeping "default" apart from "removed", and a captured display arrangement (place, resolution and rotation) kept through a save and load while a display without one stays without.
 - A saved `false` for a setting that defaults to `true` staying `false`.
 - An unreadable file and a JSON file of another shape (kept as `.bad`, defaults written), a current file (no backup), a file from a newer version (backed up, loaded as far as this version understands), and Reset (old file kept as `.reset`, defaults written).
 

@@ -183,6 +183,12 @@ namespace HubDisplaySwitch.Services
     /// <summary>What Windows reports for one connected display; sizes and rates are 0 while it's off.</summary>
     public sealed record DisplayState(string Id, string Name, bool Active, int Width, int Height, int Hz, int MaxHz, int LargestWidth, int LargestHeight);
 
+    /// <summary>One display that is on, as a capture reads it.</summary>
+    public sealed record CapturedDisplay(string Id, string Name, HubDisplaySwitch.Models.DisplayPlacement? Placement, int Hz, int MaxHz);
+
+    /// <summary>The displays that are on, main first, and whether they mirror.</summary>
+    public sealed record CapturedLayout(IReadOnlyList<CapturedDisplay> Displays, bool Mirror, bool MixedMirror);
+
     /// <summary>Thrown when a setup's display is not connected (a TV that is still asleep).</summary>
     public sealed class MonitorNotFoundException(string name)
         : Exception($"'{name}' isn't connected or is switched off")
@@ -218,12 +224,20 @@ namespace HubDisplaySwitch.Services
                 set => _rates = value.OrderByDescending(r => r).ToArray();
             }
             public int Hz { get; set; } = rates.Min();
+
+            /// <summary>Where the display sits while on. Windows' own arrangement puts them side by side, landscape.</summary>
+            public HubDisplaySwitch.Models.DisplayPlacement? Placement { get; set; }
         }
 
         public static List<Screen> Screens { get; } = new();
         public static string? PrimaryId { get; set; }
 
-        /// <summary>Every layout change, as "layout:Name+Name" or "primary:Name".</summary>
+        /// <summary>When set, Windows refuses every captured arrangement (a resolution a display no longer offers).</summary>
+        public static bool RefuseArrangement { get; set; }
+
+        /// <summary>
+        /// Every layout change, as "layout:Name+Name", "primary:Name", "arrangement:Name+Name" or "arrangement refused".
+        /// </summary>
         public static List<string> Calls { get; } = new();
 
         static Screen? Find(string? id, string name) =>
@@ -266,11 +280,61 @@ namespace HubDisplaySwitch.Services
             foreach (var screen in Screens)
             {
                 screen.Active = found.Contains(screen);
+                screen.Placement = null;
+            }
+
+            // Windows' own arrangement: side by side in the order given, landscape.
+            for (int i = 0; i < found.Count; i++)
+            {
+                found[i].Placement = new HubDisplaySwitch.Models.DisplayPlacement { X = i * 3840, Width = 3840, Height = 2160 };
             }
 
             PrimaryId = found[0].Id;
             Calls.Add("layout:" + string.Join("+", found.Select(s => s.Name)));
         }
+
+        /// <summary>Turns on exactly the listed displays, each at its placement (the first is main), unless refused.</summary>
+        public static bool ApplyArrangement(IReadOnlyList<(string? id, string name, HubDisplaySwitch.Models.DisplayPlacement placement)> displays)
+        {
+            var found = displays.Select(d => (screen: Find(d.id, d.name) ?? throw new MonitorNotFoundException(d.name), d.placement)).ToList();
+            if (RefuseArrangement)
+            {
+                Calls.Add("arrangement refused");
+                return false;
+            }
+
+            foreach (var screen in Screens)
+            {
+                screen.Active = false;
+                screen.Placement = null;
+            }
+
+            foreach (var (screen, placement) in found)
+            {
+                screen.Active = true;
+                screen.Placement = new HubDisplaySwitch.Models.DisplayPlacement
+                {
+                    X = placement.X,
+                    Y = placement.Y,
+                    Width = placement.Width,
+                    Height = placement.Height,
+                    Rotation = placement.Rotation,
+                };
+            }
+
+            PrimaryId = found[0].screen.Id;
+            Calls.Add("arrangement:" + string.Join("+", found.Select(f => f.screen.Name)));
+            return true;
+        }
+
+        /// <summary>The screens that are on, the primary one first.</summary>
+        public static CapturedLayout CaptureLayout() =>
+            new(Screens.Where(s => s.Connected && s.Active)
+                       .OrderByDescending(s => s.Id == PrimaryId)
+                       .Select(s => new CapturedDisplay(s.Id, s.Name, s.Placement, s.Hz, s.Rates[0]))
+                       .ToList(),
+                Mirror: false,
+                MixedMirror: false);
 
         public static void SetPrimary(string? id, string name)
         {
@@ -316,6 +380,7 @@ namespace HubDisplaySwitch.Services
         {
             Screens.Clear();
             PrimaryId = null;
+            RefuseArrangement = false;
             Calls.Clear();
         }
     }
