@@ -147,6 +147,9 @@ namespace HubDisplaySwitch.Services
             return new List<UsbDevice>(Present);
         }
 
+        /// <summary>The real one may return a remembered list; the stand-in always reads the present devices.</summary>
+        public static List<UsbDevice> Recent() => List();
+
         public event Action? Changed;
 
         public UsbDevices() => _instance = this;

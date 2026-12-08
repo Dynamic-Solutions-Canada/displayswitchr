@@ -8,9 +8,19 @@ namespace HubDisplaySwitch.Services;
 /// </summary>
 public sealed partial class UsbDevices : IDisposable
 {
-    /// <summary>Present USB devices (top-level USB\ entries only).</summary>
+    // The last list, for Recent(). The WMI query takes over 100 ms, too long to run on the UI thread for every
+    // settings edit. A device change bumps the generation, which makes the stored list stale.
+    static readonly object CacheLock = new();
+    static readonly TimeSpan MaxAge = TimeSpan.FromSeconds(30);
+    static List<UsbDevice>? _cached;
+    static long _cachedGeneration = -1;
+    static DateTime _cachedAt;
+    static long _generation;
+
+    /// <summary>Present USB devices (top-level USB\ entries only), queried now.</summary>
     public static List<UsbDevice> List()
     {
+        long generation = Interlocked.Read(ref _generation);
         var list = new List<UsbDevice>();
         using var searcher = new ManagementObjectSearcher(@"SELECT DeviceID, Name FROM Win32_PnPEntity WHERE DeviceID LIKE 'USB\\%'");
         foreach (ManagementObject mo in searcher.Get())
@@ -26,7 +36,37 @@ public sealed partial class UsbDevices : IDisposable
                 list.Add(new UsbDevice(id, mo["Name"] as string ?? id));
             }
         }
+
+        // Stored with the generation it started in, so a change that arrived during the query leaves it stale.
+        lock (CacheLock)
+        {
+            _cached = list;
+            _cachedGeneration = generation;
+            _cachedAt = DateTime.UtcNow;
+        }
+
         return list;
+    }
+
+    /// <summary>
+    /// Present USB devices for display and ranking in the settings window: the last <see cref="List"/> when no device
+    /// has changed since and it is under 30 seconds old, otherwise queried now. The age limit covers a missed change
+    /// notification. Switching on a hub change always uses <see cref="List"/>.
+    /// </summary>
+    public static List<UsbDevice> Recent()
+    {
+        lock (CacheLock)
+        {
+            bool fresh = _cached != null
+                      && _cachedGeneration == Interlocked.Read(ref _generation)
+                      && DateTime.UtcNow - _cachedAt < MaxAge;
+            if (fresh)
+            {
+                return new List<UsbDevice>(_cached!);
+            }
+        }
+
+        return List();
     }
 
     public static bool IsPresent(string deviceId, bool exactPort) => IsPresent(List(), deviceId, exactPort);
@@ -40,7 +80,11 @@ public sealed partial class UsbDevices : IDisposable
     public UsbDevices()
     {
         _watcher = new ManagementEventWatcher(new WqlEventQuery("SELECT * FROM Win32_DeviceChangeEvent"));
-        _watcher.EventArrived += (_, _) => Changed?.Invoke();
+        _watcher.EventArrived += (_, _) =>
+        {
+            Interlocked.Increment(ref _generation);
+            Changed?.Invoke();
+        };
         _watcher.Start();
     }
 

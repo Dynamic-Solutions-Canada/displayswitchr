@@ -403,7 +403,7 @@ public sealed class SwitchEngine : IDisposable
         _connectedAt.Clear();
         try
         {
-            var devices = UsbDevices.List();
+            var devices = UsbDevices.Recent();
             var hubSetups = Settings.Setups.Where(s => s.UsesHubs).ToList();
             for (int i = 0; i < hubSetups.Count; i++)
             {

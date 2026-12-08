@@ -251,7 +251,7 @@ public sealed partial class SetupPage : Page
     {
         HubsPanel.Children.Clear();
         List<UsbDevice> present;
-        try { present = UsbDevices.List(); } catch { present = new(); }
+        try { present = UsbDevices.Recent(); } catch { present = new(); }
 
         foreach (var hub in _setup.Hubs.ToList())
         {
@@ -316,7 +316,7 @@ public sealed partial class SetupPage : Page
     {
         AddHubMenu.Items.Clear();
         List<UsbDevice> devices;
-        try { devices = UsbDevices.List(); } catch { devices = new(); }
+        try { devices = UsbDevices.Recent(); } catch { devices = new(); }
         var hubs = devices.Where(d => d.IsHub).OrderBy(d => d.Name).ToList();
         var others = devices.Where(d => !d.IsHub).OrderBy(d => d.Name).ToList();
 
