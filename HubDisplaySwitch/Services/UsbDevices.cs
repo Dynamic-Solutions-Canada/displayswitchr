@@ -1,10 +1,12 @@
 using System.Management;
+using HubDisplaySwitch.Services.Demo;
 
 namespace HubDisplaySwitch.Services;
 
 /// <summary>
 /// USB device enumeration and change notifications via WMI. The device record and the hub-matching rules
-/// are in UsbDevice.cs, so the portable policy harness can link them without WMI.
+/// are in UsbDevice.cs, so the portable policy harness can link them without WMI. In a capture demo the devices come
+/// from <see cref="DemoUsb"/> instead, and no WMI query or watcher is made.
 /// </summary>
 public sealed partial class UsbDevices : IDisposable
 {
@@ -20,6 +22,11 @@ public sealed partial class UsbDevices : IDisposable
     /// <summary>Present USB devices (top-level USB\ entries only), queried now.</summary>
     public static List<UsbDevice> List()
     {
+        if (DemoHardware.On)
+        {
+            return DemoUsb.List();
+        }
+
         long generation = Interlocked.Read(ref _generation);
         var list = new List<UsbDevice>();
         using var searcher = new ManagementObjectSearcher(@"SELECT DeviceID, Name FROM Win32_PnPEntity WHERE DeviceID LIKE 'USB\\%'");
@@ -55,6 +62,11 @@ public sealed partial class UsbDevices : IDisposable
     /// </summary>
     public static List<UsbDevice> Recent()
     {
+        if (DemoHardware.On)
+        {
+            return DemoUsb.List();
+        }
+
         lock (CacheLock)
         {
             bool fresh = _cached != null
@@ -72,24 +84,40 @@ public sealed partial class UsbDevices : IDisposable
     public static bool IsPresent(string deviceId, bool exactPort) => IsPresent(List(), deviceId, exactPort);
 
     // ---- change notifications ------------------------------------------------------------------
-    readonly ManagementEventWatcher _watcher;
+    /// <summary>The WMI watcher; null in a capture demo, where <see cref="DemoUsb.Changed"/> stands in for it.</summary>
+    readonly ManagementEventWatcher? _watcher;
 
     /// <summary>Raised (on a WMI thread) whenever any device is added or removed.</summary>
     public event Action? Changed;
 
     public UsbDevices()
     {
-        _watcher = new ManagementEventWatcher(new WqlEventQuery("SELECT * FROM Win32_DeviceChangeEvent"));
-        _watcher.EventArrived += (_, _) =>
+        if (DemoHardware.On)
         {
-            Interlocked.Increment(ref _generation);
-            Changed?.Invoke();
-        };
+            DemoUsb.Changed += OnDeviceChanged;
+            return;
+        }
+
+        _watcher = new ManagementEventWatcher(new WqlEventQuery("SELECT * FROM Win32_DeviceChangeEvent"));
+        _watcher.EventArrived += (_, _) => OnDeviceChanged();
         _watcher.Start();
+    }
+
+    /// <summary>A device came or went: the remembered list is stale now, and listeners re-check.</summary>
+    void OnDeviceChanged()
+    {
+        Interlocked.Increment(ref _generation);
+        Changed?.Invoke();
     }
 
     public void Dispose()
     {
+        DemoUsb.Changed -= OnDeviceChanged;
+        if (_watcher == null)
+        {
+            return;
+        }
+
         try { _watcher.Stop(); } catch { }
         _watcher.Dispose();
     }

@@ -1,4 +1,5 @@
 using HubDisplaySwitch.Models;
+using HubDisplaySwitch.Services.Demo;
 
 namespace HubDisplaySwitch.Services;
 
@@ -24,6 +25,11 @@ public static partial class DisplayConfig
     /// </summary>
     public static CapturedLayout CaptureLayout()
     {
+        if (DemoHardware.On)
+        {
+            return DemoDisplays.CaptureLayout();
+        }
+
         var (paths, modes) = QueryWithModes(QDC_ONLY_ACTIVE_PATHS);
 
         // Mirrored displays are paths that share one desktop (source).
@@ -84,6 +90,11 @@ public static partial class DisplayConfig
     /// <exception cref="MonitorNotFoundException">One of the displays isn't connected or is switched off.</exception>
     public static bool ApplyArrangement(IReadOnlyList<(string? id, string name, DisplayPlacement placement)> displays)
     {
+        if (DemoHardware.On)
+        {
+            return DemoDisplays.ApplyArrangement(displays);
+        }
+
         if (displays.Count == 0)
         {
             throw new ArgumentException("No displays chosen");

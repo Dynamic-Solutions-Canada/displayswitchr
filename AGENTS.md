@@ -22,6 +22,7 @@ This repo follows the shared standards at https://github.com/Dynamic-Solutions-C
 | "Use current layout": filling a setup from the displays and audio in use (the button, Add setup, the first-run Desk setup) | `Services/CurrentLayout.cs` |
 | Layout map on the setup page | `Controls/LayoutMap.cs` |
 | USB presence + change events (WMI) | `Services/UsbDevices.cs`; the device record and hub matching in `Services/UsbDevice.cs` |
+| Capture demo for the Store screenshots (development-signed builds only): fake displays, audio and hub from `capture-demo.json`, which the display, audio and USB services forward to, and the hub plug trigger | `Services/Demo/` (`DemoStartup`, `DemoHardware`, `DemoDisplays`, `DemoAudio`, `DemoUsb`, `DemoPlugTrigger`, `DemoFixture`); the kit's `CaptureDemo` decides whether it may run; `store-assets/README.md` |
 | Default audio device (Core Audio + undocumented `IPolicyConfig`) | `Services/AudioDevices.cs` |
 | Home Assistant control: setups, Auto-switch and switching status as ESPHome entities, and where the pairing is kept | `Services/HomeAssistant/` (`HomeAssistantBridge`, the app's entities and policy, with `SetupOptions`); the connection, encryption, discovery, port and pairing are the kit's `EspHomeHost`, and the Settings row is the kit's `HomeAssistantSetting` |
 | Settings, schema steps, reset | `ViewModels/UserSettings.cs`, `Classes/Settings/SettingsManager.cs` (kit versioned `JsonSettingsStore`), `Classes/Settings/SettingsMigrations.cs` |
@@ -62,7 +63,7 @@ Clone with submodules (`git submodule update --init`). Windows commands go throu
 | `npm run package:desktop:dev` | A signed dev package builds | That it installs or runs |
 | `npm run install:desktop` | The dev package updates in place and launches | Behaviour; check it in the running app |
 | `npm run package:desktop` | An unsigned Store package builds, with every declared language in one `resources.pri` | Signing; that it runs |
-| `npm test` | Every portable harness under `tests/` passes on Linux: the switching policy and the settings file | Anything needing Windows or real devices |
+| `npm test` | Every portable harness under `tests/` passes on Linux: the switching policy, the settings file and the capture demo | Anything needing Windows or real devices |
 | `npm run validate` | The Linux gate: format, gitignore, icon, l10n, listing, notices, screenshot and hero checks, then `npm test` | A Windows compile; also run `verify:desktop` |
 | `npm run format` | Rewrites C# (not `external/`) to the root `.editorconfig`, winui-app-kit's copied unchanged | Behaviour; review the diff |
 
@@ -100,6 +101,7 @@ Use the `release` skill. `<Version>` in `Directory.Build.props` is the only vers
 | How settings load, save or migrate | `.agents/guides/settings.md`, `tests/HubDisplaySwitch.Settings.Tests/` |
 | winui-app-kit pin bumped | The `uses:` tag in `store-publish.yml` and `credential-expiry.yml`; the kit's `.editorconfig` and `build/shared.gitignore` (the end of `.gitignore`) copied unchanged, then `npm run format` |
 | Behaviour a listing claim or screenshot shows | `listings.json` and "Claims to keep true" in `listings.md`; recapture affected shots as `store-assets/README.md` describes, approved before committing |
+| A device call added to `DisplayConfig`, `AudioDevices` or `UsbDevices`, or hardware a screenshot shows | Its capture demo guard (`Services/Demo/`), `store-assets/capture/demo-hardware.json`, `tests/HubDisplaySwitch.Demo.Tests/` |
 | A language or catalog rule | `.agents/guides/localization.md`, the `localization` block in `windows-build.json` |
 | A package added, removed or updated | Nothing for the notices: the packaging script writes them; `npm run notices` (in `validate`) fails if a licence can't be shipped |
 | A guide or skill moved or removed | The guidance map above and every skill that names it |

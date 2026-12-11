@@ -1,6 +1,6 @@
 <#
 Windows' own names for devices in a given display language, for the localized Store captures (ASCII
-only). Dot-sourced by name-audio-devices.ps1 and shots.ps1 in the guest's desktop session.
+only). Dot-sourced by shots.ps1 in the guest's desktop session, which names the capture demo's devices with them.
 
 Windows names a device once, when it installs it, in the install (system) language, and keeps that
 name when the user's display language changes later. The test VM was installed in English, so in a

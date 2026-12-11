@@ -1,5 +1,6 @@
 using HubDisplaySwitch.Classes;
 using HubDisplaySwitch.Classes.Settings;
+using HubDisplaySwitch.Services.Demo;
 using WinUIAppKit;
 using WinUIAppKit.Hosting;
 using WinUIAppKit.Localization;
@@ -64,6 +65,10 @@ public partial class App : Application
         catch
         {
         }
+
+        // A capture demo (development builds only) must replace the devices before the settings load,
+        // because migrating an old settings file reads the displays and audio devices.
+        DemoStartup.TryStart();
 
         // Configure first: first-run defaults are named in the Windows language. Then apply the saved choice.
         UiText.Configure(typeof(App).Assembly, AppLanguages.CatalogPrefix, AppLanguages.Supported, null);

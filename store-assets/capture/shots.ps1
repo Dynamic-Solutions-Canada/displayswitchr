@@ -6,22 +6,29 @@ Run in the guest's desktop session with the windows-build-tools app-test helpers
 screenshot-desktop.ps1 -Mode Prepare, with this folder copied to C:\apptest\capture and Windows already in
 the locale's display language. app_test_ui passes no arguments, so run it through app_test_run, which
 does: app_test_run '& C:\apptest\capture\shots.ps1 -Locale de-DE -Phase base' (store-assets/README.md,
-"Localized captures", has every step). One run captures one locale, because a Windows display language
-change needs a sign-in, which the host does with a cold VM cycle between locales. Each phase saves its
+"Localized captures", has every step). One run captures one locale: every language shares one throwaway
+session, and capture-locale.sh runs the three phases once per language, after windows-build-tools'
+capture-locales.sh has switched Windows' display language and restarted the guest. Each phase saves its
 captures to C:\apptest\out\<Locale>\, named as in store-assets/manifest.json:
 
-  base   writes the synthetic settings for the locale, starts the app, and captures the tray flyout
-         (00-flyout-dark) and the Settings page (03-general-dark)
-  popup  started just before the host plugs in the virtual hub: captures the switching popup as a burst
-         of frames (02-popup-dark-f<n>); keep the one that shows the spinner and the full text
+  base   writes the locale's capture demo fixture and synthetic settings, starts the app, and captures
+         the tray flyout (00-flyout-dark) and the Settings page (03-general-dark)
+  popup  plugs in the demo's hub (its named event), which makes the app switch to the TV, and captures
+         the switching popup as a burst of frames (02-popup-dark-f<n>); keep the one that shows the
+         spinner and the full text
   setup  once the switch to the TV is done: captures the TV setup's page (01-setup-dark)
+
+The app runs as a capture demo (store-assets/README.md): its displays, audio devices and hub come from
+capture-demo.json in its data folder, which only a build signed with the shared development certificate
+reads. Switching changes only that fake hardware, never the guest's own screen.
 
 Every element is found by its automation ID, the app's own window title or the tray tooltip's app name,
 never by translated text, so the same script captures every language. Lengths are written in logical
 pixels (the 1920 x 1080 desktop) and multiplied by the display scale, because UI Automation, the cursor
 and the window helpers all work in physical pixels.
 
-Run on the VM at 200% in every listing locale (November 26, 2026); the setup phase scrolls until the
+The capture phases ran on the VM at 200% in every listing locale (November 26, 2026), before the capture
+demo; with the demo they have not run yet (December 11, 2026). The setup phase scrolls until the
 playback device is in view, so a longer translation moves the page rather than hiding the row.
 #>
 param(
@@ -37,7 +44,7 @@ $ErrorActionPreference = 'Stop'
 . C:\apptest\ui-lib.ps1
 . (Join-Path $PSScriptRoot 'windows-strings.ps1')
 
-# This script's folder: settings.base.json and fixtures\ sit beside it, as in the repo.
+# This script's folder: settings.base.json, demo-hardware.json and fixtures\ sit beside it, as in the repo.
 $here = $PSScriptRoot
 $outDir = Join-Path $UiOut $Locale
 New-Item $outDir -ItemType Directory -Force | Out-Null
@@ -77,123 +84,120 @@ $dataDir = Join-Path $env:LOCALAPPDATA "Packages\$($pkg.PackageFamilyName)\Local
 # The setup ids are fixed in settings.base.json; the setup page is selected by id, not by its name.
 $tvSetupId = '7d1e4b0c2f9a4e6b8c3d5a1f0e2b4c6d'
 
+# The demo's plug trigger (DemoPlugTrigger in the app), in the desktop session's namespace. It exists
+# only while the app runs as a capture demo.
+$plugEventName = 'Local\HubDisplaySwitch.CaptureDemo.Plug'
+
 <#
-The active playback endpoints as objects with Id (the app's form, "{0.0.0.00000000}.{guid}"), Name
-(Windows' name for the endpoint, such as "Speakers" or the renamed "LG TV") and FullName (the name with
-its interface, as the app stores it: "Speakers (2- High Definition Audio Device)"). Windows writes these
-names in its display language, which is why they are read here instead of kept in a fixture.
+The names Windows gives the demo's devices, in $Language, keyed by their English names in
+demo-hardware.json. Windows names a device once, in the language it was installed in (English on the
+VM), so a PC set up in Japanese shows Japanese names where the VM shows English ones. They are read from
+Windows' own driver strings for that language (windows-strings.ps1); nothing is translated by hand:
+
+- the hub: usbhub3.inf's description of a USB 2.0 hub, the string the virtual hub had on the VM;
+- the speakers: ks.inf's name for a speaker pin, which Windows gives a playback endpoint;
+- the audio device in brackets: the description of the session's own HD Audio device.
 #>
-function Get-PlaybackEndpoints {
-    Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render' | ForEach-Object {
-        if ((Get-ItemProperty $_.PSPath).DeviceState -ne 1) { return }   # DEVICE_STATE_ACTIVE
-        $p = Get-ItemProperty (Join-Path $_.PSPath 'Properties')
-        $name = $p.'{a45c254e-df1c-4efd-8020-67d146a850e0},2'
-        $interface = $p.'{b3f8fa53-0004-438e-9003-51a46e139bfc},6'
-        [pscustomobject]@{ Id = "{0.0.0.00000000}.$($_.PSChildName)"; Name = $name; FullName = "$name ($interface)" }
+function Get-WindowsNames([string]$Language) {
+    $hdAudio = Get-PnpDevice -PresentOnly -ErrorAction SilentlyContinue |
+        Where-Object { $_.InstanceId -like 'HDAUDIO\FUNC_01*' } |
+        Select-Object -First 1
+    if (-not $hdAudio) { throw 'no HD Audio device in this session: its description names the audio devices' }
+
+    $speakers = Get-InfString 'ks.inf' 'Pin.Speaker' $Language
+    if (-not $speakers) { throw "no $Language name for speakers in ks.inf" }
+
+    @{
+        'Generic USB Hub'              = Resolve-DeviceText '@usbhub3.inf,%usbhub3.usb20hubdesc%;Generic USB Hub' $Language
+        'Speakers'                     = $speakers
+        'High Definition Audio Device' = Resolve-DeviceText (Get-DeviceDescReference $hdAudio.InstanceId) $Language
     }
 }
 
-<#
-Write the app's settings.json for this locale, as a user of that language would have it:
+<# $Text with every English Windows name in $Names replaced by its name in the display language. #>
+function Convert-WindowsNames([string]$Text, [hashtable]$Names) {
+    foreach ($english in $Names.Keys) {
+        $Text = $Text.Replace($english, $Names[$english])
+    }
+    $Text
+}
 
-- settings.base.json gives the capture VM's displays (their EDID names are the same in every language),
-  the hub's device ID and the setups' ids, glyphs and options;
-- the locale's fixture gives the app's language and the setup names, the synthetic text a user typed;
-- Windows gives the names it shows in its own language: the playback endpoints (named by
-  name-audio-devices.ps1: the desk speakers, and the TV's renamed LG TV) and the hub, which must have
-  been plugged in once this session so Windows knows it (see store-assets/README.md). The hub's name
-  is Windows' own description for it in the display language (windows-strings.ps1), since the VM's
-  Windows keeps the English name it gave the device when it was installed in English.
+<#
+Write this locale's capture demo fixture and the app's settings.json, as a user of that language would
+have them:
+
+- demo-hardware.json gives the demo's displays (their EDID names are the same in every language), audio
+  endpoints and hub, with the ids settings.base.json's setups use; the names Windows gives a device are
+  put into the display language (Get-WindowsNames) and written as capture-demo.json;
+- settings.base.json gives the setups' ids, glyphs, options and devices, with each setup's playback
+  device and hub named as the fixture now names them;
+- the locale's fixture gives the setup names, the synthetic text a user typed.
 
 The app's language is left at "Use system setting", which is what the Settings shot's alt text
 describes and what a new user has; Windows' display language must already be the locale's, and the
 script stops when it is not, so the app cannot silently fall back to another language.
 #>
-function Write-LocaleSettings {
+function Write-LocaleData {
     $utf8 = New-Object Text.UTF8Encoding $false
     $settings = [IO.File]::ReadAllText((Join-Path $here 'settings.base.json'), $utf8) | ConvertFrom-Json
+    $demo = [IO.File]::ReadAllText((Join-Path $here 'demo-hardware.json'), $utf8) | ConvertFrom-Json
     $fixture = [IO.File]::ReadAllText((Join-Path $here "fixtures\$Locale.json"), $utf8) | ConvertFrom-Json
     $windowsLanguage = Get-DisplayLanguage
     if ($windowsLanguage -ne $fixture.language) {
         throw "Windows is in $windowsLanguage, not $($fixture.language); switch it first (app_test_language)"
     }
 
+    # The demo's devices, named as Windows names them in this language.
+    $names = Get-WindowsNames $windowsLanguage
+    foreach ($endpoint in $demo.Audio) {
+        $endpoint.Name = Convert-WindowsNames $endpoint.Name $names
+    }
+    $demo.Hub.Name = Convert-WindowsNames $demo.Hub.Name $names
+
     # Empty is the app's "Use system setting", so the app follows Windows' language.
     $settings.Language = ''
 
-    # The setup names, from the fixture.
     foreach ($setup in $settings.Setups) {
+        # The setup names, from the fixture.
         $name = $fixture.setupNames.$($setup.Id)
         if (-not $name) { throw "fixtures\$Locale.json has no name for setup $($setup.Id)" }
         $setup.Name = $name
-    }
 
-    # The playback endpoints, from Windows: LG TV for the TV, the other one for the desk.
-    $endpoints = @(Get-PlaybackEndpoints)
-    $tvAudio = $endpoints | Where-Object { $_.Name -eq 'LG TV' } | Select-Object -First 1
-    $deskAudio = $endpoints | Where-Object { $_.Name -ne 'LG TV' } | Select-Object -First 1
-    if (-not $tvAudio -or -not $deskAudio) {
-        throw "expected two playback endpoints, one renamed LG TV (found: $(($endpoints | ForEach-Object FullName) -join ', '))"
-    }
-
-    foreach ($setup in $settings.Setups) {
-        $audio = if ($setup.Id -eq $tvSetupId) { $tvAudio } else { $deskAudio }
-        $setup.AudioId = $audio.Id
-        $setup.AudioName = $audio.FullName
-
-        # The hub's name, as Windows names it in this language (also for a device that is unplugged now).
+        # The playback device and hub, as the demo names them.
+        $endpoint = $demo.Audio | Where-Object { $_.Id -eq $setup.AudioId } | Select-Object -First 1
+        if (-not $endpoint) { throw "demo-hardware.json has no audio endpoint $($setup.AudioId)" }
+        $setup.AudioName = $endpoint.Name
         foreach ($hub in $setup.Hubs) {
-            $device = Get-PnpDevice -InstanceId $hub.DeviceId -ErrorAction SilentlyContinue
-            if (-not $device) { throw "Windows does not know the hub $($hub.DeviceId) yet: plug the virtual hub in and out once first" }
-            $hub.Name = Resolve-DeviceText (Get-DeviceDescReference $hub.DeviceId) (Get-DisplayLanguage)
+            $hub.Name = $demo.Hub.Name
         }
     }
 
     New-Item $dataDir -ItemType Directory -Force | Out-Null
+    [IO.File]::WriteAllText((Join-Path $dataDir 'capture-demo.json'), ($demo | ConvertTo-Json -Depth 6), $utf8)
     [IO.File]::WriteAllText((Join-Path $dataDir 'settings.json'), ($settings | ConvertTo-Json -Depth 6), $utf8)
     Note "settings written: language $($settings.Language), setups $(($settings.Setups | ForEach-Object Name) -join ', ')"
-    Note "audio: desk '$($deskAudio.FullName)', TV '$($tvAudio.FullName)'; hub '$(($settings.Setups | ForEach-Object { $_.Hubs } | ForEach-Object Name) -join ', ')'"
+    Note "demo devices: audio $(($demo.Audio | ForEach-Object Name) -join ', '); hub '$($demo.Hub.Name)'"
+}
+
+<#
+Wait up to $Seconds for the app's demo plug trigger, which exists only once the app has started as a
+capture demo. Throws when it never appears: the package is not signed with the shared development
+certificate, or the app could not read capture-demo.json (its log says which).
+#>
+function Wait-CaptureDemo([int]$Seconds = 30) {
+    $trigger = $null
+    for ($i = 0; $i -lt $Seconds; $i++) {
+        if ([System.Threading.EventWaitHandle]::TryOpenExisting($plugEventName, [ref]$trigger)) {
+            $trigger.Dispose()
+            Note 'capture demo is on'
+            return
+        }
+        Start-Sleep -Seconds 1
+    }
+    throw "the app is not running as a capture demo (no $plugEventName): is the package signed with the shared development certificate, and did it read capture-demo.json?"
 }
 
 # ---- Screen size -------------------------------------------------------------------------------------
-
-# DisplaySwitchr applies the Desk layout when it starts (and on every switch), which can put the guest
-# back to its saved mode; set the capture size again before each capture, as screenshot-desktop.ps1 does.
-Add-Type @"
-using System; using System.Runtime.InteropServices;
-public static class ShotsNative {
-  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-  public struct DEVMODE {
-    [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmDeviceName;
-    public short dmSpecVersion, dmDriverVersion, dmSize, dmDriverExtra; public int dmFields;
-    public int dmPositionX, dmPositionY, dmDisplayOrientation, dmDisplayFixedOutput;
-    public short dmColor, dmDuplex, dmYResolution, dmTTOption, dmCollate;
-    [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmFormName;
-    public short dmLogPixels; public int dmBitsPerPel, dmPelsWidth, dmPelsHeight, dmDisplayFlags, dmDisplayFrequency;
-    public int dmICMMethod, dmICMIntent, dmMediaType, dmDitherType, dmReserved1, dmReserved2, dmPanningWidth, dmPanningHeight;
-  }
-  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern bool EnumDisplaySettings(string device, int mode, ref DEVMODE dm);
-  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int ChangeDisplaySettings(ref DEVMODE dm, int flags);
-}
-"@
-
-<# Set the primary display to the capture size (1920 x 1080 logical at the chosen scale) if it is not. #>
-function Set-ScreenSize {
-    $width = P 1920
-    $height = P 1080
-    $dm = New-Object ShotsNative+DEVMODE
-    $dm.dmSize = [System.Runtime.InteropServices.Marshal]::SizeOf([type][ShotsNative+DEVMODE])
-    [ShotsNative]::EnumDisplaySettings($null, -1, [ref]$dm) | Out-Null
-    if ($dm.dmPelsWidth -eq $width -and $dm.dmPelsHeight -eq $height) { return }
-
-    $dm.dmPelsWidth = $width
-    $dm.dmPelsHeight = $height
-    $dm.dmFields = 0x80000 -bor 0x100000   # DM_PELSWIDTH | DM_PELSHEIGHT
-    $result = [ShotsNative]::ChangeDisplaySettings([ref]$dm, 0)
-    if ($result -ne 0) { throw "ChangeDisplaySettings returned $result" }
-    Note "screen set to $width x $height"
-    Start-Sleep -Seconds 4
-}
 
 <#
 Check that this process sees physical pixels at the expected scale. A process that is not DPI aware
@@ -270,7 +274,6 @@ function Clear-Focus($Window, [string]$HeadingId) {
 
 <# Open the settings window (a second launch hands "show settings" to the running copy), centred. #>
 function Open-Settings {
-    Set-ScreenSize
     Start-Process $app
     $win = $null
     for ($i = 0; $i -lt 20 -and -not $win; $i++) {
@@ -327,7 +330,7 @@ switch ($Phase) {
         Set-Content $log "shots $Locale $(Get-Date -Format o)"
         Get-Process HubDisplaySwitch -ErrorAction SilentlyContinue | Stop-Process -Force
         Start-Sleep -Seconds 2
-        Write-LocaleSettings
+        Write-LocaleData
 
         # Show the tray icon in the notification area rather than the overflow.
         Get-ChildItem 'HKCU:\Control Panel\NotifyIconSettings' | ForEach-Object {
@@ -339,9 +342,13 @@ switch ($Phase) {
         }
 
         Start-Process $app
-        # Let the start-up switch (layout, then settle) finish before setting the screen size.
-        Start-Sleep -Seconds 30
-        Set-ScreenSize
+        # The Desk setup is in place in the demo, so the start switches nothing. The demo is on before the
+        # tray icon exists (it starts with the settings), so wait for the icon as well.
+        Wait-CaptureDemo
+        for ($i = 0; $i -lt 30 -and -not (Find-TrayIcon 'DisplaySwitchr'); $i++) {
+            Start-Sleep -Seconds 1
+        }
+        Start-Sleep -Seconds 3
         Assert-Scale
 
         # Close any settings window, so the flyout capture shows only the desktop and the flyout.
@@ -391,7 +398,15 @@ switch ($Phase) {
 
         Assert-Scale
         Park-Pointer
-        Note 'waiting for the popup'
+
+        # Plug in the demo's hub: the app sees a hub connect and switches to the TV setup.
+        $trigger = $null
+        if (-not [System.Threading.EventWaitHandle]::TryOpenExisting($plugEventName, [ref]$trigger)) {
+            throw "the app is not running as a capture demo (no $plugEventName); run the base phase first"
+        }
+        $trigger.Set() | Out-Null
+        $trigger.Dispose()
+        Note 'plugged in the demo hub; waiting for the popup'
         $osd = $null
         for ($i = 0; $i -lt 300 -and -not $osd; $i++) {
             Start-Sleep -Milliseconds 100
@@ -402,7 +417,7 @@ switch ($Phase) {
         # The popup never activates by design (WS_EX_NOACTIVATE), so skip the helper's activation step.
         function Set-WindowActive($Window, [int]$Attempts = 5) { }
 
-        # A burst of frames while the switch runs (about two seconds); the host keeps the best one.
+        # A burst of frames while the switch runs (a few seconds); the best one is kept by eye.
         $n = 0
         $missing = 0
         while ($n -lt 30 -and $missing -lt 8) {

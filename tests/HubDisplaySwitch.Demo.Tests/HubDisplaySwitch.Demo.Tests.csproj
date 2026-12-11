@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>HubDisplaySwitch.Demo.Tests</RootNamespace>
+    <!-- The linked device facades call Windows-only APIs (WMI, user32, Core Audio). That is the point:
+         this harness runs on Linux, where any call that reaches them throws, so a passing run shows that
+         the capture demo kept every call in memory. The platform warnings would only repeat that. -->
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+  </PropertyGroup>
+  <!-- The capture demo and the real device facades that forward to it, linked unchanged, with the
+       setup model they use. Nothing is replaced: in demo mode the facades never reach Windows. -->
+  <ItemGroup>
+    <Compile Include="../../HubDisplaySwitch/Services/Demo/DemoFixture.cs" Link="Linked/DemoFixture.cs" />
+    <Compile Include="../../HubDisplaySwitch/Services/Demo/DemoHardware.cs" Link="Linked/DemoHardware.cs" />
+    <Compile Include="../../HubDisplaySwitch/Services/Demo/DemoDisplays.cs" Link="Linked/DemoDisplays.cs" />
+    <Compile Include="../../HubDisplaySwitch/Services/Demo/DemoAudio.cs" Link="Linked/DemoAudio.cs" />
+    <Compile Include="../../HubDisplaySwitch/Services/Demo/DemoUsb.cs" Link="Linked/DemoUsb.cs" />
+    <Compile Include="../../HubDisplaySwitch/Services/DisplayConfig.cs" Link="Linked/DisplayConfig.cs" />
+    <Compile Include="../../HubDisplaySwitch/Services/DisplayConfig.Arrangement.cs" Link="Linked/DisplayConfig.Arrangement.cs" />
+    <Compile Include="../../HubDisplaySwitch/Services/AudioDevices.cs" Link="Linked/AudioDevices.cs" />
+    <Compile Include="../../HubDisplaySwitch/Services/UsbDevices.cs" Link="Linked/UsbDevices.cs" />
+    <Compile Include="../../HubDisplaySwitch/Services/UsbDevice.cs" Link="Linked/UsbDevice.cs" />
+    <Compile Include="../../HubDisplaySwitch/Models/Setup.cs" Link="Linked/Setup.cs" />
+    <Compile Include="../../external/winui-app-kit/WinUIAppKit/Shortcuts/Shortcut.cs" Link="Linked/Shortcut.cs" />
+  </ItemGroup>
+  <!-- Versions come from Directory.Packages.props (the kit's shared versions). -->
+  <ItemGroup>
+    <PackageReference Include="NLog" />
+    <PackageReference Include="System.Management" />
+  </ItemGroup>
+</Project>

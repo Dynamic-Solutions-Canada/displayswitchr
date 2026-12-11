@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using HubDisplaySwitch.Services.Demo;
 
 namespace HubDisplaySwitch.Services;
 
@@ -12,7 +13,8 @@ public enum AudioFlow { Output = 0, Input = 1 }
 /// <summary>
 /// Playback/recording devices via Core Audio (IMMDeviceEnumerator), and switching the default device via
 /// the undocumented-but-stable IPolicyConfig interface (used by Windows' own Sound control panel; same
-/// approach as SoundSwitch / AudioDeviceCmdlets).
+/// approach as SoundSwitch / AudioDeviceCmdlets). In a capture demo the endpoints come from <see cref="DemoAudio"/>
+/// instead, and the default device is never changed in Windows (<see cref="DemoHardware"/>).
 /// </summary>
 public static class AudioDevices
 {
@@ -23,6 +25,11 @@ public static class AudioDevices
     /// </summary>
     public static List<AudioDevice> List(AudioFlow flow = AudioFlow.Output)
     {
+        if (DemoHardware.On)
+        {
+            return DemoAudio.List(flow);
+        }
+
         var result = new List<AudioDevice>();
         var en = CreateEnumerator();
         try
@@ -61,6 +68,11 @@ public static class AudioDevices
     /// </summary>
     public static AudioResult SetDefault(AudioFlow flow, string id, string name)
     {
+        if (DemoHardware.On)
+        {
+            return DemoAudio.SetDefault(flow, id, name);
+        }
+
         var en = CreateEnumerator();
         try
         {
@@ -109,6 +121,8 @@ public static class AudioDevices
                 return AudioResult.AlreadySet;
             }
 
+            // The one call that changes Windows' audio settings: refused in a capture demo even if the guard above went.
+            DemoHardware.RefuseNative(nameof(IPolicyConfig.SetDefaultEndpoint));
             var policy = (IPolicyConfig)new PolicyConfigClient();
             try
             {

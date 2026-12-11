@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
+using HubDisplaySwitch.Services.Demo;
 
 namespace HubDisplaySwitch.Services;
 
@@ -18,7 +19,8 @@ public sealed record DisplayState(string Id, string Name, bool Active, int Width
 /// <summary>
 /// Display layout control via the Windows CCD API (QueryDisplayConfig / SetDisplayConfig, the same API Win+P uses)
 /// plus the legacy ChangeDisplaySettingsEx API for refresh rate changes. Capturing and applying a whole arrangement
-/// ("Use current layout") is in DisplayConfig.Arrangement.cs.
+/// ("Use current layout") is in DisplayConfig.Arrangement.cs. In a capture demo every public member answers from
+/// <see cref="DemoDisplays"/> instead, and nothing here changes Windows' display settings (<see cref="DemoHardware"/>).
 /// </summary>
 public static partial class DisplayConfig
 {
@@ -99,11 +101,28 @@ public static partial class DisplayConfig
 
     [DllImport("user32.dll")] static extern int GetDisplayConfigBufferSizes(uint flags, out uint nPath, out uint nMode);
     [DllImport("user32.dll")] static extern int QueryDisplayConfig(uint flags, ref uint nPath, [Out] PathInfo[] paths, ref uint nMode, [Out] ModeInfo[] modes, IntPtr topo);
-    [DllImport("user32.dll")] static extern int SetDisplayConfig(uint nPath, [In] PathInfo[]? paths, uint nMode, [In] ModeInfo[]? modes, uint flags);
+    [DllImport("user32.dll", EntryPoint = "SetDisplayConfig")] static extern int NativeSetDisplayConfig(uint nPath, [In] PathInfo[]? paths, uint nMode, [In] ModeInfo[]? modes, uint flags);
     [DllImport("user32.dll")] static extern int DisplayConfigGetDeviceInfo(ref TargetName req);
     [DllImport("user32.dll")] static extern int DisplayConfigGetDeviceInfo(ref SourceName req);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool EnumDisplaySettings(string dev, int mode, ref DEVMODE dm);
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int ChangeDisplaySettingsEx(string dev, ref DEVMODE dm, IntPtr hwnd, uint flags, IntPtr param);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "ChangeDisplaySettingsEx")] static extern int NativeChangeDisplaySettingsEx(string dev, ref DEVMODE dm, IntPtr hwnd, uint flags, IntPtr param);
+
+    // The two calls that change Windows' display settings go through these, so the capture demo can refuse them even
+    // if a member forgot its demo guard: on the capture VM a real change would replace the desktop being captured.
+
+    /// <summary>SetDisplayConfig, refused while the capture demo is on.</summary>
+    static int SetDisplayConfig(uint nPath, PathInfo[]? paths, uint nMode, ModeInfo[]? modes, uint flags)
+    {
+        DemoHardware.RefuseNative(nameof(SetDisplayConfig));
+        return NativeSetDisplayConfig(nPath, paths, nMode, modes, flags);
+    }
+
+    /// <summary>ChangeDisplaySettingsEx, refused while the capture demo is on.</summary>
+    static int ChangeDisplaySettingsEx(string dev, ref DEVMODE dm, IntPtr hwnd, uint flags, IntPtr param)
+    {
+        DemoHardware.RefuseNative(nameof(ChangeDisplaySettingsEx));
+        return NativeChangeDisplaySettingsEx(dev, ref dm, hwnd, flags, param);
+    }
 
     // ---- helpers -------------------------------------------------------------------------------
     static PathInfo[] Query(uint flags) => QueryWithModes(flags).paths;
@@ -166,6 +185,11 @@ public static partial class DisplayConfig
     /// <summary>All monitors that are connected and available (on), active or not.</summary>
     public static List<MonitorInfo> GetMonitors()
     {
+        if (DemoHardware.On)
+        {
+            return DemoDisplays.GetMonitors();
+        }
+
         var result = new Dictionary<string, MonitorInfo>();
         foreach (var p in Query(QDC_ALL_PATHS))
         {
@@ -191,6 +215,12 @@ public static partial class DisplayConfig
     /// </summary>
     public static void SetActive(IReadOnlyList<(string? id, string name)> monitors, bool mirror, bool skipMissing = false)
     {
+        if (DemoHardware.On)
+        {
+            DemoDisplays.SetActive(monitors, mirror, skipMissing);
+            return;
+        }
+
         if (monitors.Count == 0)
         {
             throw new ArgumentException("No displays chosen");
@@ -377,6 +407,12 @@ public static partial class DisplayConfig
     /// <summary>Show the desktop on this monitor only. Throws if the monitor is not connected/on.</summary>
     public static void ShowOnly(string? id, string name)
     {
+        if (DemoHardware.On)
+        {
+            DemoDisplays.ShowOnly(id, name);
+            return;
+        }
+
         // A single display always has a free output, so a pick only fails when the display isn't there.
         var picked = new PathPicker(Query(QDC_ALL_PATHS)).Pick(id, name, null) ?? throw new MonitorNotFoundException(name);
         var path = picked.Path;
@@ -389,6 +425,12 @@ public static partial class DisplayConfig
     /// <summary>Extend the desktop across all connected monitors, with this one as the main display.</summary>
     public static void ExtendWithPrimary(string? id, string name)
     {
+        if (DemoHardware.On)
+        {
+            DemoDisplays.ExtendWithPrimary(id, name);
+            return;
+        }
+
         if (!GetMonitors().Any(m => string.Equals(m.Id, id, StringComparison.OrdinalIgnoreCase) ||
                                     string.Equals(m.Name, name, StringComparison.OrdinalIgnoreCase)))
         {
@@ -408,6 +450,12 @@ public static partial class DisplayConfig
     /// <summary>Duplicate the desktop on all connected monitors.</summary>
     public static void Duplicate()
     {
+        if (DemoHardware.On)
+        {
+            DemoDisplays.Duplicate();
+            return;
+        }
+
         int r = SetDisplayConfig(0, null, 0, null, SDC_APPLY | SDC_TOPOLOGY_CLONE);
         if (r != 0)
         {
@@ -440,6 +488,12 @@ public static partial class DisplayConfig
     /// </remarks>
     public static void SetPrimary(string? id, string name)
     {
+        if (DemoHardware.On)
+        {
+            DemoDisplays.SetPrimary(id, name);
+            return;
+        }
+
         var (paths, modes) = QueryWithModes(QDC_ONLY_ACTIVE_PATHS);
         int main = FindPath(paths, id, name);
         if (main < 0)
@@ -491,6 +545,11 @@ public static partial class DisplayConfig
     /// <summary>Refresh rates available at the monitor's current resolution (empty if it's not active).</summary>
     public static List<int> GetRefreshRates(string? id, string name)
     {
+        if (DemoHardware.On)
+        {
+            return DemoDisplays.GetRefreshRates(id, name);
+        }
+
         var gdi = ActiveGdiName(id, name);
         if (gdi == null)
         {
@@ -520,7 +579,8 @@ public static partial class DisplayConfig
     /// Every connected display with its current mode and what it offers. A TV in standby can still be
     /// connected but offer fewer modes, so these values show what Windows saw at a given moment.
     /// </summary>
-    public static List<DisplayState> GetDisplayStates() => GetMonitors().Select(ReadState).ToList();
+    public static List<DisplayState> GetDisplayStates() =>
+        DemoHardware.On ? DemoDisplays.GetDisplayStates() : GetMonitors().Select(ReadState).ToList();
 
     /// <summary>Reads one display's current mode and the best modes it offers (zeros when it's off).</summary>
     static DisplayState ReadState(MonitorInfo monitor)
@@ -570,6 +630,11 @@ public static partial class DisplayConfig
     /// <summary>Current refresh rate of an active monitor, or 0.</summary>
     public static int GetCurrentRefreshRate(string? id, string name)
     {
+        if (DemoHardware.On)
+        {
+            return DemoDisplays.GetCurrentRefreshRate(id, name);
+        }
+
         var gdi = ActiveGdiName(id, name);
         var cur = NewDevMode();
         return gdi != null && EnumDisplaySettings(gdi, ENUM_CURRENT_SETTINGS, ref cur) ? cur.dmDisplayFrequency : 0;
@@ -579,15 +644,23 @@ public static partial class DisplayConfig
     /// Apply a refresh-rate preference to an active monitor at its current resolution.
     /// preferred: 0 = highest available, >0 = that rate (or the closest lower one). Returns a description if it changed.
     /// </summary>
-    public static string? ApplyRefreshRate(string? id, string name, int preferred) => ApplyRefreshRate(id, name, preferred, dryRun: false);
+    public static string? ApplyRefreshRate(string? id, string name, int preferred) =>
+        DemoHardware.On ? DemoDisplays.ApplyRefreshRate(id, name, preferred) : ApplyRefreshRate(id, name, preferred, dryRun: false);
 
     /// <summary>True if <see cref="ApplyRefreshRate(string?, string, int)"/> would change anything right now.</summary>
     public static bool RefreshRateNeedsChange(string? id, string name, int preferred) =>
-        preferred >= 0 && ApplyRefreshRate(id, name, preferred, dryRun: true) != null;
+        DemoHardware.On
+            ? DemoDisplays.RefreshRateNeedsChange(id, name, preferred)
+            : preferred >= 0 && ApplyRefreshRate(id, name, preferred, dryRun: true) != null;
 
     /// <summary>True if the monitor is active and is the main display (at 0,0).</summary>
     public static bool IsPrimary(string? id, string name)
     {
+        if (DemoHardware.On)
+        {
+            return DemoDisplays.IsPrimary(id, name);
+        }
+
         var gdi = ActiveGdiName(id, name);
         var dm = NewDevMode();
         return gdi != null && EnumDisplaySettings(gdi, ENUM_CURRENT_SETTINGS, ref dm) && dm.dmPositionX == 0 && dm.dmPositionY == 0;
