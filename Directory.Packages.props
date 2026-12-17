@@ -9,6 +9,6 @@
 
   <ItemGroup>
     <!-- USB device enumeration and change events (WMI) -->
-    <PackageVersion Include="System.Management" Version="10.0.15" />
+    <PackageVersion Include="System.Management" Version="10.0.16" />
   </ItemGroup>
 </Project>
