@@ -1,3 +1,5 @@
+using HubDisplaySwitch.Services.HubControl;
+
 namespace HubDisplaySwitch.Services.Demo;
 
 /// <summary>
@@ -15,6 +17,9 @@ public static class DemoUsb
     static UsbDevice? _hub;
     static bool _hubIn;
 
+    /// <summary>Hubs a setup turned off. They stay in <see cref="List"/>, as a real one stays in Windows' device list.</summary>
+    static readonly HashSet<string> TurnedOff = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>Raised (on the caller's thread) after the hub was plugged in or out.</summary>
     public static event Action? Changed;
 
@@ -27,6 +32,7 @@ public static class DemoUsb
             Always.AddRange(always.Select(d => new UsbDevice(d.DeviceId, d.Name)));
             _hub = hub == null ? null : new UsbDevice(hub.DeviceId, hub.Name);
             _hubIn = hubIn && _hub != null;
+            TurnedOff.Clear();
         }
     }
 
@@ -43,6 +49,46 @@ public static class DemoUsb
 
             return list;
         }
+    }
+
+    /// <summary>As <see cref="UsbTreeReader.Read"/>: the same devices, all plugged straight into the PC, the hub empty.</summary>
+    internal static List<UsbNode> Tree()
+    {
+        lock (DemoHardware.Sync)
+        {
+            return List()
+                .Select(d => new UsbNode(d.DeviceId, d.Name, "") { IsHub = d == _hub, IsOff = TurnedOff.Contains(d.DeviceId) })
+                .ToList();
+        }
+    }
+
+    /// <summary>As <see cref="HubSwitch.State"/>: whether the device is in, and on or off.</summary>
+    internal static HubState HubStateOf(string deviceId)
+    {
+        lock (DemoHardware.Sync)
+        {
+            return !List().Any(d => d.DeviceId.Equals(deviceId, StringComparison.OrdinalIgnoreCase)) ? HubState.Absent
+                 : TurnedOff.Contains(deviceId) ? HubState.Off
+                 : HubState.On;
+        }
+    }
+
+    /// <summary>As <see cref="HubSwitch.Set"/>, in memory only.</summary>
+    internal static void SetHubOff(string deviceId, bool off)
+    {
+        lock (DemoHardware.Sync)
+        {
+            if (off)
+            {
+                TurnedOff.Add(deviceId);
+            }
+            else
+            {
+                TurnedOff.Remove(deviceId);
+            }
+        }
+
+        Logger.Info(off ? "Demo hub turned off" : "Demo hub turned on");
     }
 
     /// <summary>Plug the fixture's hub in, as connecting a real one would. Nothing happens when it is in already.</summary>
@@ -63,6 +109,7 @@ public static class DemoUsb
             }
 
             _hubIn = plugged;
+            TurnedOff.Remove(_hub.DeviceId);   // a hub that is plugged in again comes back on
         }
 
         Logger.Info(plugged ? "Demo hub plugged in" : "Demo hub unplugged");

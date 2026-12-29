@@ -21,6 +21,11 @@
     <Compile Include="../../HubDisplaySwitch/Services/AudioDevices.cs" Link="Linked/AudioDevices.cs" />
     <Compile Include="../../HubDisplaySwitch/Services/UsbDevices.cs" Link="Linked/UsbDevices.cs" />
     <Compile Include="../../HubDisplaySwitch/Services/UsbDevice.cs" Link="Linked/UsbDevice.cs" />
+    <Compile Include="../../HubDisplaySwitch/Services/HubControl/HubState.cs" Link="Linked/HubState.cs" />
+    <Compile Include="../../HubDisplaySwitch/Services/HubControl/HubSwitch.cs" Link="Linked/HubSwitch.cs" />
+    <Compile Include="../../HubDisplaySwitch/Services/PnpDevices.cs" Link="Linked/PnpDevices.cs" />
+    <Compile Include="../../HubDisplaySwitch/Services/UsbTree.cs" Link="Linked/UsbTree.cs" />
+    <Compile Include="../../HubDisplaySwitch/Services/UsbTreeReader.cs" Link="Linked/UsbTreeReader.cs" />
     <Compile Include="../../HubDisplaySwitch/Models/Setup.cs" Link="Linked/Setup.cs" />
     <Compile Include="../../external/winui-app-kit/WinUIAppKit/Shortcuts/Shortcut.cs" Link="Linked/Shortcut.cs" />
   </ItemGroup>

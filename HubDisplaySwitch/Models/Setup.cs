@@ -11,6 +11,38 @@ public sealed class HubRef
     public string Name { get; set; } = "";
     /// <summary>False: match this hub model (VID/PID) on any port. True: only this exact port.</summary>
     public bool ExactPort { get; set; }
+
+    /// <summary>
+    /// What was plugged into it when last seen, so people recognise the hub while it is off or unplugged. Null when
+    /// never seen with anything in it.
+    /// </summary>
+    public List<HubDevice>? Devices { get; set; }
+}
+
+/// <summary>One device plugged into a hub, as people know it.</summary>
+public sealed record HubDevice
+{
+    /// <summary>The name it reports, such as "Keychron Receiver"; empty when it reports none worth showing.</summary>
+    public string Name { get; init; } = "";
+
+    /// <summary>What it does. Saved as a number, so its members keep their values.</summary>
+    public UsbKinds Kinds { get; init; }
+}
+
+/// <summary>What a USB device does, as far as Windows can tell. A receiver or a headset can do several things.</summary>
+[Flags]
+public enum UsbKinds
+{
+    None = 0,
+    Keyboard = 1,
+    Mouse = 2,
+    GameController = 4,
+    Sound = 8,
+    Camera = 16,
+    Storage = 32,
+    Network = 64,
+    Bluetooth = 128,
+    Printer = 256,
 }
 
 /// <summary>A display, identified by its connector device path (Id) with the friendly name as fallback.</summary>
@@ -83,6 +115,24 @@ public sealed class Setup
     public bool ManualOnly { get; set; }
 
     public List<HubRef> Hubs { get; set; } = new();
+
+    /// <summary>
+    /// USB hubs to keep off while this setup is in use, so nobody can use the keyboard and mouse on them. Always
+    /// matched by the exact port, whatever <see cref="HubRef.ExactPort"/> says, because Windows' permission to turn a
+    /// hub off is for one hub on one port. See <see cref="Services.HubControl.HubKeeper"/>.
+    /// </summary>
+    public List<HubRef> TurnOffHubs { get; set; } = new();
+
+    /// <summary>
+    /// USB hubs that belong to this setup: off while any other setup is in use, including ones added later, unless that
+    /// setup lists the hub here too. Matched as <see cref="TurnOffHubs"/> are. On while no setup is in use, so nobody
+    /// is left without a keyboard because a switch failed.
+    /// </summary>
+    public List<HubRef> OnlyOnHubs { get; set; } = new();
+
+    /// <summary>Every hub this setup may have turned off, itself or by keeping it for itself.</summary>
+    [JsonIgnore]
+    public IEnumerable<HubRef> ControlledHubs => TurnOffHubs.Concat(OnlyOnHubs);
 
     /// <summary>
     /// The keyboard shortcut that switches to this setup (Settings, Keyboard shortcuts): null follows the default for

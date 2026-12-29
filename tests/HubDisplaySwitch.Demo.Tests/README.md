@@ -6,7 +6,7 @@ Covers:
 
 - The capture's fixture (`store-assets/capture/demo-hardware.json`): it reads with the options the kit's `CaptureDemo` uses, shows what the screenshots need (the DELL U2723QE on and main, the LG TV off with 120 Hz to switch to, the desk speakers as the default, the hub out), has the display, audio and hub ids `settings.base.json`'s setups use, and is read without regard to case.
 - Switching through the real facades in demo mode: the Desk setup in place at the start, turning on the TV, its refresh rate and audio, a captured arrangement applied or refused, a missing display throwing `MonitorNotFoundException` (or skipped on the last try), and a new main display moving the arrangement.
-- The plug trigger's effect: plugging the hub in or out raises `UsbDevices.Changed` once, the hub then counts as present, and a disposed `UsbDevices` hears nothing.
+- The plug trigger's effect: plugging the hub in or out raises `UsbDevices.Changed` once, the hub then counts as present, and a disposed `UsbDevices` hears nothing. Turning the hub off (`HubSwitch`) changes only the demo's own hub, which stays present, and plugging it in again turns it on.
 - The backstop: a call that would change Windows' display or audio settings is refused while the demo is on, and with the demo off the facades do go to Windows (here, they throw).
 
 Does not prove:

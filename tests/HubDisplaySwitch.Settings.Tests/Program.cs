@@ -4,6 +4,7 @@
 // SettingsManager does, and checks what the user would get back. Exits non-zero on the first failure.
 using System.Text.Json.Nodes;
 using HubDisplaySwitch.Classes.Settings;
+using HubDisplaySwitch.Models;
 using HubDisplaySwitch.Services;
 using HubDisplaySwitch.ViewModels;
 using WinUIAppKit.Settings;
@@ -18,6 +19,7 @@ var scenarios = new List<(string Name, Action<string> Body)>
     ("a setup with no hub that isn't the default becomes pick-only (version 2)", HublessSetupsBecomePickOnly),
     ("keyboard shortcuts keep 'default' (absent) apart from 'removed' when saved and loaded", ShortcutsRoundTrip),
     ("a captured arrangement survives a save and load, and a display without one stays without", ArrangementRoundTrip),
+    ("the hubs a setup turns off survive a save and load, and a file without them gives an empty list", TurnOffHubsRoundTrip),
     ("a file that isn't JSON is kept as .bad and defaults are written", NotJson),
     ("a JSON file of another shape is kept as .bad", OtherShape),
     ("a current file loads without a backup", CurrentVersion),
@@ -175,6 +177,34 @@ void ArrangementRoundTrip(string path)
     Check(s.Setups[0].HasArrangement, "the captured setup still has its arrangement");
     Check(s.Setups[1].Displays[0].Placement == null, "a display saved without a place loads without one");
     Check(!File.ReadAllText(path).Contains("\"Placement\": null"), "a missing place is left out of the file, not written as null");
+}
+
+void TurnOffHubsRoundTrip(string path)
+{
+    File.WriteAllText(path, """
+        {
+          "SchemaVersion": 2,
+          "Setups": [
+            { "Id": "desk", "Name": "Desk", "ManualOnly": true, "TurnOffHubs": [ { "DeviceId": "USB\\VID_1A40&PID_0101\\6&1&0&2", "Name": "Couch hub", "ExactPort": true, "Devices": [ { "Name": "Receiver", "Kinds": 3 }, { "Kinds": 8 } ] } ] },
+            { "Id": "tv", "Name": "TV", "ManualOnly": true, "OnlyOnHubs": [ { "DeviceId": "x", "Name": "Kept" } ] },
+            { "Id": "old", "Name": "Old", "ManualOnly": true, "TurnOffHubs": null, "OnlyOnHubs": null }
+          ]
+        }
+        """);
+    var store = Store(path);
+    var first = store.Load().Settings;
+    first.CompleteInitialization();
+    store.Save(first);
+
+    var s = store.Load().Settings;
+    s.CompleteInitialization();
+    Check(s.Setups[0].TurnOffHubs.Single() is { DeviceId: @"USB\VID_1A40&PID_0101\6&1&0&2", Name: "Couch hub" }, "the hub is kept");
+    var devices = s.Setups[0].TurnOffHubs[0].Devices;
+    Check(devices is { Count: 2 } && devices[0] is { Name: "Receiver", Kinds: UsbKinds.Keyboard | UsbKinds.Mouse } && devices[1] is { Name: "", Kinds: UsbKinds.Sound },
+        "what was plugged into it is kept, with and without a name");
+    Check(s.Setups[1].OnlyOnHubs.Single().Name == "Kept" && s.Setups[0].OnlyOnHubs.Count == 0 && s.Setups[2].OnlyOnHubs.Count == 0, "so are the hubs a setup keeps for itself");
+    Check(!File.ReadAllText(path).Contains("ControlledHubs"), "the combined list isn't saved");
+    Check(s.Setups[1].TurnOffHubs.Count == 0 && s.Setups[2].TurnOffHubs.Count == 0, "a setup without the list, or with null, gets an empty one");
 }
 
 void FalseStaysFalse(string path)

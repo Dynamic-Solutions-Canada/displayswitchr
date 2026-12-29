@@ -89,6 +89,10 @@
                 </StackPanel>
             </Border>
 
+            <!-- Hubs kept off while this setup is in use -->
+            <TextBlock l10n:Localize.Text="USB hubs" Style="{StaticResource SectionHeaderStyle}" />
+            <ctl:TurnOffHubsCard x:Name="TurnOffHubs" />
+
             <!-- Automatic switching: off means the setup is used only when picked (tray, flyout, Home Assistant) -->
             <TextBlock l10n:Localize.Text="Switching" Style="{StaticResource SectionHeaderStyle}" />
             <Border Style="{StaticResource CardBorderStyle}">
@@ -107,23 +111,12 @@
                         </RadioButton>
                         <StackPanel x:Name="HubSection" Margin="28,4,0,4" Spacing="6">
                             <StackPanel x:Name="HubsPanel" Spacing="6" />
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <DropDownButton x:Name="AddHubButton" l10n:Localize.Name="Add hub">
-                                    <StackPanel Style="{StaticResource IconLabelStyle}">
-                                        <FontIcon Glyph="&#xE710;" Style="{StaticResource ButtonGlyphStyle}" />
-                                        <TextBlock l10n:Localize.Text="Add hub" />
-                                    </StackPanel>
-                                    <DropDownButton.Flyout>
-                                        <MenuFlyout x:Name="AddHubMenu" Placement="BottomEdgeAlignedLeft" Opening="AddHubMenu_Opening" />
-                                    </DropDownButton.Flyout>
-                                </DropDownButton>
-                                <Button l10n:Localize.Name="Detect by unplugging…" Click="DetectHub_Click">
-                                    <StackPanel Style="{StaticResource IconLabelStyle}">
-                                        <FontIcon Glyph="&#xE721;" Style="{StaticResource ButtonGlyphStyle}" />
-                                        <TextBlock l10n:Localize.Text="Detect by unplugging…" />
-                                    </StackPanel>
-                                </Button>
-                            </StackPanel>
+                            <Button x:Name="AddHubButton" AutomationProperties.AutomationId="AddHub" l10n:Localize.Name="Add hubs…" Click="AddHub_Click">
+                                <StackPanel Style="{StaticResource IconLabelStyle}">
+                                    <FontIcon Glyph="&#xE710;" Style="{StaticResource ButtonGlyphStyle}" />
+                                    <TextBlock l10n:Localize.Text="Add hubs…" />
+                                </StackPanel>
+                            </Button>
                         </StackPanel>
                         <RadioButton x:Name="DefaultRadio" GroupName="Trigger" Checked="Trigger_Checked">
                             <StackPanel>

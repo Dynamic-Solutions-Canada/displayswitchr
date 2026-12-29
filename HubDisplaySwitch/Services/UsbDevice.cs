@@ -4,12 +4,6 @@ public sealed record UsbDevice(string DeviceId, string Name)
 {
     /// <summary>"USB\VID_1A40&amp;PID_0101" – identifies the model regardless of port.</summary>
     public string ModelPrefix => UsbDevices.ModelPrefix(DeviceId);
-    public bool IsHub => Name.Contains("hub", StringComparison.OrdinalIgnoreCase);
-    public override string ToString()
-    {
-        var vidPid = ModelPrefix.Replace("USB\\", "").Replace("VID_", "").Replace("&PID_", ":");
-        return $"{Name}  ({vidPid})";
-    }
 }
 
 /// <summary>Hub matching: whether a setup's saved hub is among the present USB devices.</summary>
@@ -21,6 +15,10 @@ public sealed partial class UsbDevices
         var parts = deviceId.Split('\\');
         return parts.Length >= 2 ? $"{parts[0]}\\{parts[1]}" : deviceId;
     }
+
+    /// <summary>The model for people to read, "VID 1A40 · PID 0101", to tell hubs with the same name apart.</summary>
+    public static string ModelLabel(string deviceId) =>
+        ModelPrefix(deviceId).Replace("USB\\", "").Replace("VID_", "VID ").Replace("&PID_", " · PID ");
 
     /// <summary>
     /// True when the saved hub is present: the exact device (same port) when <paramref name="exactPort"/> is set,

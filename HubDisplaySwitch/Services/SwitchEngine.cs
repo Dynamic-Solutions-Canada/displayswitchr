@@ -1,6 +1,7 @@
 using HubDisplaySwitch.Classes.Settings;
 using WinUIAppKit.Localization;
 using HubDisplaySwitch.Models;
+using HubDisplaySwitch.Services.HubControl;
 using HubDisplaySwitch.ViewModels;
 using Microsoft.UI.Dispatching;
 
@@ -41,6 +42,9 @@ public sealed class SwitchEngine : IDisposable
 
     readonly DispatcherQueue _dispatcher;
     readonly UsbDevices? _usb;
+
+    /// <summary>Turns off the hubs the setup in use lists, and turns them back on.</summary>
+    readonly HubKeeper _hubKeeper;
     readonly DispatcherQueueTimer _debounce;
     readonly DispatcherQueueTimer _step;
     readonly DispatcherQueueTimer _displayCheck;
@@ -89,6 +93,11 @@ public sealed class SwitchEngine : IDisposable
         _displayCheck.IsRepeating = false;
         _displayCheck.Tick += (_, _) => CheckDisplays();
 
+        _hubKeeper = new HubKeeper(dispatcher);
+        _hubKeeper.Failed += ShowHubProblem;
+        _hubKeeper.Changed += () => StateChanged?.Invoke();
+        _hubKeeper.Revealed += () => { _debounce.Stop(); _debounce.Start(); };
+
         try
         {
             _usb = new UsbDevices();
@@ -121,6 +130,19 @@ public sealed class SwitchEngine : IDisposable
         string displays = states == null ? "unknown" : DescribeDisplays(states, Active);
         Logger.Info(locked ? "PC locked; displays: {Displays}" : "PC unlocked; displays: {Displays}", displays);
     }
+
+    /// <summary>Call when the PC wakes up: USB devices can come back on by themselves then.</summary>
+    public void Resumed() => _hubKeeper.Resumed();
+
+    // ---- hubs a setup turns off ----------------------------------------------------------------
+    /// <summary>Call when Windows' permission to turn off a hub was given: tries the hubs that failed again.</summary>
+    public void RetryHubs() => _hubKeeper.TryAgain();
+
+    /// <summary>True while a hub, by its device id, can still go off, even when it is wanted on by now.</summary>
+    public bool IsTurningOff(string deviceId) => _hubKeeper.IsTurningOff(deviceId);
+
+    /// <summary>True when the setup switches on this hub or on something plugged into it, so it never turns it off.</summary>
+    public bool SwitchesOn(Setup setup, HubRef hub) => _hubKeeper.SwitchesOn(setup, hub);
 
     // ---- displays waking up --------------------------------------------------------------------
     /// <summary>
@@ -244,8 +266,13 @@ public sealed class SwitchEngine : IDisposable
 
     void CheckHubs(bool initial)
     {
+        if (!initial)
+        {
+            _hubKeeper.DevicesChanged();
+        }
+
         List<UsbDevice> devices;
-        try { devices = UsbDevices.List(); }
+        try { devices = [.. UsbDevices.List(), .. _hubKeeper.HiddenDevices]; }
         catch (Exception ex) { Logger.Error(ex, "USB query failed"); return; }
 
         var hubSetups = Settings.Setups.Where(s => s.UsesHubs).ToList();
@@ -286,6 +313,7 @@ public sealed class SwitchEngine : IDisposable
                 if (Active != null)
                 {
                     Recheck(Active);
+                    _hubKeeper.SetupInPlace(Active);
                 }
             }
             else if (mayApply && !IsAlreadyApplied(desired!))
@@ -309,8 +337,12 @@ public sealed class SwitchEngine : IDisposable
                     // Windows' saved 60 Hz), so run the quiet background checks once without a popup or switch.
                     Logger.Info("'{Setup}' is already in place; nothing to switch", desired.Name);
                     Recheck(desired);
+                    _hubKeeper.SetupInPlace(desired);
                 }
             }
+
+            // A hub left off by a run that ended without its exit steps comes back on, unless a setup in place keeps it off.
+            _hubKeeper.DevicesChanged();
         }
         else if (desired?.Id != _desiredId)
         {
@@ -403,7 +435,7 @@ public sealed class SwitchEngine : IDisposable
         _connectedAt.Clear();
         try
         {
-            var devices = UsbDevices.Recent();
+            List<UsbDevice> devices = [.. UsbDevices.Recent(), .. _hubKeeper.HiddenDevices];
             var hubSetups = Settings.Setups.Where(s => s.UsesHubs).ToList();
             for (int i = 0; i < hubSetups.Count; i++)
             {
@@ -416,6 +448,7 @@ public sealed class SwitchEngine : IDisposable
         }
         catch (Exception ex) { Logger.Error(ex, "USB query failed"); }
         _desiredId = Desired()?.Id;
+        _hubKeeper.SetupsChanged(Settings.Setups.FirstOrDefault(x => x.Id == Active?.Id));
         StateChanged?.Invoke();
     }
 
@@ -442,6 +475,7 @@ public sealed class SwitchEngine : IDisposable
         _attempts = 0;
         _outDone = setup.AudioName.Length == 0;
         _micDone = setup.MicName.Length == 0;
+        _hubKeeper.SwitchStarted(setup);
         Show(SwitchingTo(setup), UiText.Get(reason), OsdState.Working);
         Go(Phase.Apply, ApplyDelayMs);
         StateChanged?.Invoke();
@@ -498,6 +532,7 @@ public sealed class SwitchEngine : IDisposable
                     };
                     Show(UiText.Format("Couldn't switch to {{setup}}", ("setup", s.Name)), detail, OsdState.Error);
                     RecordDisplays("Displays after the failed switch");
+                    _hubKeeper.SwitchFailed();
                     Finish();
                 }
                 break;
@@ -538,6 +573,7 @@ public sealed class SwitchEngine : IDisposable
 
                         Show(s.Name, Summary(s), OsdState.Done);
                         RecordDisplays($"'{s.Name}' set up");
+                        _hubKeeper.SetupInPlace(s);
                         Go(Phase.Background, BackgroundMs);
                         StateChanged?.Invoke();
                     }
@@ -756,6 +792,19 @@ public sealed class SwitchEngine : IDisposable
         return i > 0 ? name[..i] : name;
     }
 
+    /// <summary>Says in the popup why a hub isn't the way the setup wants it.</summary>
+    void ShowHubProblem(HubRef hub, HubProblem problem)
+    {
+        var name = ("hub", (object?)hub.Name);
+        var (title, detail) = problem switch
+        {
+            HubProblem.NoOtherInputs => (UiText.Format("{{hub}} was left on", name), UiText.Get("No other keyboard and mouse is connected")),
+            HubProblem.StayedOn => (UiText.Format("Couldn't turn off {{hub}}", name), UiText.Get("Check it on the setup's page")),
+            _ => (UiText.Format("Couldn't turn on {{hub}}", name), UiText.Get("Unplug it and plug it back in")),
+        };
+        Show(title, detail, OsdState.Error);
+    }
+
     void Show(string title, string subtitle, OsdState state)
     {
         if (Settings.ShowOsd)
@@ -770,6 +819,7 @@ public sealed class SwitchEngine : IDisposable
         _displayCheck.Stop();
         _debounce.Stop();
         _usb?.Dispose();
+        _hubKeeper.Dispose();
     }
 }
 

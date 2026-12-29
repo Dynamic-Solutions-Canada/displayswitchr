@@ -7,6 +7,7 @@ using System.Text.Json.Nodes;
 using HubDisplaySwitch.Models;
 using HubDisplaySwitch.Services;
 using HubDisplaySwitch.Services.Demo;
+using HubDisplaySwitch.Services.HubControl;
 
 const string DeskId = @"\\?\DISPLAY#RHT1234#4&320cebab&0&UID0#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}";
 const string TvId = @"\\?\DISPLAY#MTT1337#1&28a6823a&0&UID256#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}";
@@ -36,6 +37,7 @@ var scenarios = new List<(string Name, Action Body)>
     ("a display that isn't there throws MonitorNotFoundException unless it may be skipped", MissingDisplay),
     ("making a display main moves the arrangement with it", SetPrimaryKeepsArrangement),
     ("plugging the hub in raises the change once, and it is then present", PlugAndUnplug),
+    ("turning the hub off changes only the demo's hub, which stays present, and plugging it in again turns it on", TurnHubOff),
     ("a call that would change Windows' settings is refused while the demo is on", NativeRefused),
     ("with the demo off the facades go to Windows (which throws here)", OffReachesWindows),
 };
@@ -209,6 +211,22 @@ void PlugAndUnplug()
     usb.Dispose();
     DemoUsb.Plug();
     Expect(changes == 2, "a disposed watcher hears nothing");
+}
+
+void TurnHubOff()
+{
+    DemoHardware.Start(LoadFixture());
+    Expect(HubSwitch.State(HubId) == HubState.Absent, "a hub that is out is absent");
+    DemoUsb.Plug();
+    Expect(UsbTree.Hubs(UsbTreeReader.Read()).Single() is { DeviceId: HubId, IsEmpty: true }, "the hub picker lists the demo's hub, not the PC's");
+    HubSwitch.Set(HubId, off: true);
+    Expect(HubSwitch.State(HubId) == HubState.Off && UsbDevices.IsPresent(HubId, exactPort: true), "it is off, and still present");
+    HubSwitch.Set(HubId, off: false);
+    Expect(HubSwitch.State(HubId) == HubState.On, "it is on again");
+    HubSwitch.Set(HubId, off: true);
+    DemoUsb.Unplug();
+    DemoUsb.Plug();
+    Expect(HubSwitch.State(HubId) == HubState.On, "plugging it in again turned it on");
 }
 
 void NativeRefused()

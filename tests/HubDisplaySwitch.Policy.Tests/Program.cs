@@ -8,6 +8,7 @@ using HubDisplaySwitch.Models;
 using HubDisplaySwitch.Policy.Tests;
 using HubDisplaySwitch.Services;
 using HubDisplaySwitch.Services.HomeAssistant;
+using HubDisplaySwitch.Services.HubControl;
 using Microsoft.UI.Dispatching;
 using WinUIAppKit.Shortcuts;
 
@@ -77,6 +78,46 @@ var scenarios = new List<(string Name, Action Body)>
     ("an arrangement is used only when every display has a place and the setup doesn't mirror", ArrangementApplicability),
     ("a new main display moves the arrangement so the main one is at the origin", ArrangementNewMain),
 
+    // Hubs a setup turns off
+    ("a setup's hub is turned off once its switch is done, not before", HubOffAfterSwitch),
+    ("the hub comes back on as soon as a switch to another setup starts", HubOnAsNextSwitchStarts),
+    ("a hub both setups turn off stays off between them", HubOffInBothSetups),
+    ("a switch that fails turns no hub off", HubStaysOnAfterFailedSwitch),
+    ("a hub kept for one setup is off for every other, also one added later", HubOnlyOnForOwner),
+    ("a hub that two setups keep is on for both, and one a setup turns off itself is off", HubOnlyOnForTwo),
+    ("a hub kept for one setup is on while no setup is in use", HubOnlyOnWithoutSetup),
+    ("deleting the setup a hub is kept for turns the hub on", HubOnlyOnOwnerDeleted),
+    ("after a failed switch, a hub that was off comes back on", HubOnAfterFailedSwitch),
+    ("a hub that is forced off disappears and returns without causing a switch", HubForcedOff),
+    ("a hub that doesn't return while being forced off counts as unplugged", HubGoneWhileForcedOff),
+    ("picking another setup while a hub is forced off keeps that setup, and the hub ends up on", HubForcedOffThenSwitched),
+    ("exiting while a hub is forced off still asks for it to be turned on", HubForcedOffThenExit),
+    ("another hub connecting while one is forced off still switches", HubConnectsWhileForcingOff),
+    ("a hub that breaks while being turned off doesn't stop automatic switching", HubBreaksWhileForcedOff),
+    ("a device that returns with its hub isn't taken for one that was plugged in", HubDeviceReturns),
+    ("a hub that carries the setup's device comes back on, even when it can't be seen", HubCarriesHiddenDevice),
+    ("a hub that was given up on is turned off once permission is given", HubRetriedAfterPermission),
+    ("the approval of many hubs fits on a command line", HubApprovalLength),
+    ("a hub is left on when no other keyboard and mouse would remain", HubLeftOnWithoutOtherInputs),
+    ("a hub the setup switches on, or that carries it, is never turned off", HubThatTriggersStaysOn),
+    ("a hub that is off still counts as connected, so nothing switches", HubOffDoesNotSwitch),
+    ("a hub unplugged and plugged back in stays on until the next switch", HubReplugStaysOn),
+    ("after the PC wakes, a hub that came back on is turned off again", HubOffAgainAfterResume),
+    ("at startup, a setup already in place turns its hub off", HubOffAtStartupInPlace),
+    ("at startup, a hub left off by an earlier run comes back on", HubLeftOffIsRestored),
+    ("a hub an earlier run left off, still wanted off, comes back on once removed from its setup", HubLeftOffThenRemoved),
+    ("adding a hub to the setup in place turns it off, removing it turns it on", HubListEdited),
+    ("deleting the setup in place turns its hub back on", HubOnWhenSetupDeleted),
+    ("a hub that won't turn off is retried, then reported once", HubStuckIsReported),
+    ("exiting turns every hub back on", HubOnAtExit),
+    ("the approval script holds no text a USB device supplies, and only takes a SID", HubScriptIsSafe),
+
+    // The hub picker's list
+    ("each hub is listed with its own devices, one line each, and nested hubs after it", TreeListsDevicesByHub),
+    ("a hub is empty only when nothing is in it at any depth, and it isn't off", TreeKnowsEmptyHubs),
+    ("the tree lines run from each hub to the last one in it, and no further", TreeLinesConnect),
+    ("a device's name is made safe to show, and dropped when it says nothing", TreeCleansNames),
+
     // Home Assistant's "Setup" select
     ("Home Assistant lists the setups in order, each mapped back to its setup", HomeAssistantOptionsInOrder),
     ("repeated and blank setup names get distinct options in Home Assistant", HomeAssistantOptionsDistinct),
@@ -108,6 +149,545 @@ foreach (var (name, body) in scenarios)
 
 Console.WriteLine($"All {scenarios.Count} scenarios passed.");
 return 0;
+
+// ── Scenarios: hubs a setup turns off ─────────────────────────────────
+
+// Desk turns off the couch's hub, every setup is pick-only, and the hub is plugged in, with Couch in use.
+World OnCouchWithHubToTurnOff()
+{
+    UsbDevices.Present.Add(new UsbDevice(CouchHub, "Couch hub"));
+    var world = new World();
+    foreach (var setup in SettingsManager.Current.Setups)
+    {
+        setup.IsDefault = false;
+        setup.ManualOnly = true;
+    }
+
+    world.Setup("Desk").TurnOffHubs.Add(new HubRef { DeviceId = CouchHub, Name = "Couch hub", ExactPort = true });
+    world.Engine.Start();
+    world.Engine.Apply(world.Setup("Couch"), SwitchReason.Manual);
+    world.RunSequence();
+    Check(HubSwitch.Calls.Count == 0, "a setup with no hubs to turn off leaves them alone");
+    world.Popups.Clear();
+    return world;
+}
+
+World OnDeskWithHubOff()
+{
+    var world = OnCouchWithHubToTurnOff();
+    world.Engine.Apply(world.Setup("Desk"), SwitchReason.Manual);
+    world.RunSequence();
+    Check(IsOff(), "the scenario starts with the hub off");
+    HubSwitch.Calls.Clear();
+    world.Popups.Clear();
+    return world;
+}
+
+static bool IsOff() => HubSwitch.State(CouchHub) == HubState.Off;
+
+void HubOffAfterSwitch()
+{
+    var world = OnCouchWithHubToTurnOff();
+    world.Engine.Apply(world.Setup("Desk"), SwitchReason.Manual);
+    world.Queue.Advance(1000);
+    Check(World.Screen("BenQ").Active && !IsOff(), "the screens switched and the hub is still on");
+    world.RunSequence();
+    Check(IsOff(), "the hub is off after the switch");
+    Check(HubSwitch.Calls.Count == 1, "it was turned off once");
+}
+
+void HubOnAsNextSwitchStarts()
+{
+    var world = OnDeskWithHubOff();
+    world.Engine.Apply(world.Setup("Couch"), SwitchReason.Manual);
+    Check(!IsOff(), "the hub is on before the screens switch");
+    world.RunSequence();
+    Check(!IsOff(), "and stays on");
+}
+
+void HubOffInBothSetups()
+{
+    var world = OnDeskWithHubOff();
+    world.Setup("Bedroom").TurnOffHubs.Add(new HubRef { DeviceId = CouchHub, Name = "Couch hub" });
+    world.Engine.Apply(world.Setup("Bedroom"), SwitchReason.Manual);
+    world.RunSequence();
+    Check(IsOff() && HubSwitch.Calls.Count == 0, "the hub was never touched");
+}
+
+void HubStaysOnAfterFailedSwitch()
+{
+    var world = OnCouchWithHubToTurnOff();
+    World.Screen("BenQ").Connected = false;
+    world.Engine.Apply(world.Setup("Desk"), SwitchReason.Manual);
+    world.RunSequence();
+    Check(world.LastPopup.State == OsdState.Error, "the switch failed");
+    world.Engine.SettingsChanged();
+    Check(!IsOff(), "the hub is still on");
+}
+
+// Couch keeps its hub for itself and is in use; no setup turns a hub off.
+World OnCouchKeepingItsHub()
+{
+    var world = OnCouchWithHubToTurnOff();
+    world.Setup("Couch").OnlyOnHubs.AddRange(world.Setup("Desk").TurnOffHubs);
+    world.Setup("Desk").TurnOffHubs.Clear();
+    world.Engine.SettingsChanged();
+    Check(!IsOff(), "the hub is on for its own setup");
+    return world;
+}
+
+void HubOnlyOnForOwner()
+{
+    var world = OnCouchKeepingItsHub();
+    world.Engine.Apply(world.Setup("Desk"), SwitchReason.Manual);
+    world.RunSequence();
+    Check(IsOff(), "the hub is off for Desk");
+    Check(HubKeeper.KeptForOthers(world.Setup("Desk")).Single().Owner.Name == "Couch", "Desk's page can say why");
+
+    var added = new Setup { Name = "Added", ManualOnly = true, Displays = world.Setup("Bedroom").Displays };
+    SettingsManager.Current.Setups.Add(added);
+    HubSwitch.Calls.Clear();
+    world.Engine.Apply(added, SwitchReason.Manual);
+    world.RunSequence();
+    Check(IsOff() && HubSwitch.Calls.Count == 0, "and stays off for a setup added later");
+
+    world.Engine.Apply(world.Setup("Couch"), SwitchReason.Manual);
+    Check(!IsOff(), "it is on as soon as the switch to Couch starts");
+}
+
+void HubOnlyOnForTwo()
+{
+    var world = OnCouchKeepingItsHub();
+    var hub = world.Setup("Couch").OnlyOnHubs[0];
+    world.Setup("Bedroom").OnlyOnHubs.Add(hub);
+    world.Engine.Apply(world.Setup("Bedroom"), SwitchReason.Manual);
+    world.RunSequence();
+    Check(!IsOff(), "the hub is on for the second setup that keeps it");
+    world.Setup("Bedroom").OnlyOnHubs.Clear();
+    world.Setup("Bedroom").TurnOffHubs.Add(hub);
+    world.Engine.SettingsChanged();
+    Check(IsOff(), "and off once that setup turns it off instead");
+    Check(HubKeeper.KeptForOthers(world.Setup("Bedroom")).Count == 0, "which its page shows as its own choice only");
+}
+
+void HubOnlyOnWithoutSetup()
+{
+    UsbDevices.Present.Add(new UsbDevice(CouchHub, "Couch hub"));
+    HubSwitch.TurnedOff.Add(CouchHub);
+    var world = new World();
+    foreach (var setup in SettingsManager.Current.Setups)
+    {
+        setup.IsDefault = false;
+        setup.ManualOnly = true;
+    }
+
+    world.Setup("Couch").OnlyOnHubs.Add(new HubRef { DeviceId = CouchHub, Name = "Couch hub" });
+    world.Engine.Start();
+    world.RunSequence();
+    Check(world.Engine.Active == null, "no setup matches the screens");
+    Check(!IsOff(), "the hub is on");
+}
+
+void HubOnlyOnOwnerDeleted()
+{
+    var world = OnCouchKeepingItsHub();
+    world.Engine.Apply(world.Setup("Desk"), SwitchReason.Manual);
+    world.RunSequence();
+    SettingsManager.Current.Setups.Remove(world.Setup("Couch"));
+    world.Engine.SettingsChanged();
+    Check(!IsOff(), "the hub is on");
+}
+
+void HubOnAfterFailedSwitch()
+{
+    var world = OnDeskWithHubOff();
+    world.Setup("Bedroom").TurnOffHubs.Add(new HubRef { DeviceId = CouchHub, Name = "Couch hub" });
+    World.Screen("Projector").Connected = false;
+    world.Engine.Apply(world.Setup("Bedroom"), SwitchReason.Manual);
+    world.RunSequence();
+    Check(world.LastPopup.State == OsdState.Error, "the switch failed");
+    Check(!IsOff(), "the hub is on, though both setups turn it off");
+}
+
+// Couch switches automatically on its hub and keeps it for itself. Desk is picked, and the hub is slow to turn off.
+World OnDeskTurningOffCouchHub()
+{
+    UsbDevices.Present.Add(new UsbDevice(CouchHub, "Couch hub"));
+    var world = new World();
+    world.Setup("Couch").Hubs = [new HubRef { DeviceId = CouchHub, Name = "Couch hub" }];
+    world.Setup("Couch").OnlyOnHubs.Add(new HubRef { DeviceId = CouchHub, Name = "Couch hub" });
+    world.Engine.Start();
+    world.RunSequence();
+    HubSwitch.Stuck = true;
+    world.Engine.Apply(world.Setup("Desk"), SwitchReason.Manual);
+    for (int i = 0; i < 200 && HubSwitch.Calls.Count == 0; i++)
+    {
+        world.Queue.Advance(100);
+    }
+
+    Check(HubSwitch.Calls.Count == 1, "the hub is being turned off");
+    UsbDevices.Unplug(CouchHub);
+    world.Queue.Advance(1000);
+    return world;
+}
+
+void HubForcedOff()
+{
+    var world = OnDeskTurningOffCouchHub();
+    Check(world.Engine.IsHubConnected(world.Setup("Couch")), "it still counts as connected while it is gone");
+    UsbDevices.Plug(CouchHub, "Couch hub");
+    HubSwitch.TurnedOff.Add(CouchHub);
+    world.RunSequence();
+    Check(IsOff(), "it stays off when it returns");
+    Check(world.Engine.Active?.Name == "Desk", "and nothing switches to Couch");
+    Check(HubSwitch.Calls.Count == 1, "one try was enough");
+}
+
+void HubGoneWhileForcedOff()
+{
+    var world = OnDeskTurningOffCouchHub();
+    world.Queue.Advance(30_000);
+    Check(!world.Engine.IsHubConnected(world.Setup("Couch")), "the hub counts as disconnected");
+    HubSwitch.Stuck = false;
+    UsbDevices.Plug(CouchHub, "Couch hub");
+    world.RunSequence();
+    Check(world.Engine.Active?.Name == "Couch" && !IsOff(), "plugging it in switches to Couch");
+}
+
+void HubForcedOffThenSwitched()
+{
+    var world = OnDeskTurningOffCouchHub();
+    world.Engine.Apply(world.Setup("Bedroom"), SwitchReason.Manual);
+    world.Setup("Couch").OnlyOnHubs.Clear();
+    world.Engine.SettingsChanged();
+    world.Queue.Advance(3000);
+    Check(world.Engine.IsTurningOff(CouchHub), "its permission is kept until it can no longer go off");
+    HubSwitch.Stuck = false;
+    UsbDevices.Plug(CouchHub, "Couch hub");
+    HubSwitch.TurnedOff.Add(CouchHub);
+    world.RunSequence();
+    Check(world.Engine.Active?.Name == "Bedroom", "the setup that was picked stays");
+    Check(!IsOff(), "the hub is on");
+    Check(!world.Engine.IsTurningOff(CouchHub), "and stays on");
+}
+
+void HubForcedOffThenExit()
+{
+    var world = OnDeskTurningOffCouchHub();
+    world.Engine.Dispose();
+    Check(HubSwitch.Calls[^1] == "on:" + CouchHub, "the task that turns it on was started");
+}
+
+void HubConnectsWhileForcingOff()
+{
+    var world = OnDeskTurningOffCouchHub();
+    UsbDevices.Plug(BedroomHub, "Bedroom hub");
+    world.Queue.Advance(1000);
+    Check(world.Engine.Active?.Name == "Bedroom", "Bedroom is switched to at once");
+}
+
+void HubBreaksWhileForcedOff()
+{
+    var world = OnDeskTurningOffCouchHub();
+    HubSwitch.Broken.Add(CouchHub);
+    UsbDevices.Plug(CouchHub, "Couch hub");
+    world.RunSequence();
+    Check(!world.Engine.IsTurningOff(CouchHub), "the hub is left alone");
+    world.Plug(BedroomHub);
+    Check(world.Engine.Active?.Name == "Bedroom", "Bedroom's hub still switches");
+}
+
+// Couch switches on a mouse in the couch hub; Desk, in use, has turned that hub off.
+World OnDeskWithMouseHidden()
+{
+    UsbDevices.Present.Add(new UsbDevice(CouchHub, "Couch hub"));
+    UsbDevices.Present.Add(new UsbDevice(Mouse, "Mouse"));
+    HubSwitch.PluggedInto[Mouse] = CouchHub;
+    var world = new World();
+    world.Setup("Couch").Hubs = [new HubRef { DeviceId = Mouse, Name = "Mouse" }];
+    world.Setup("Desk").TurnOffHubs.Add(new HubRef { DeviceId = CouchHub, Name = "Couch hub" });
+    world.Engine.Start();
+    world.RunSequence();
+    world.Engine.Apply(world.Setup("Desk"), SwitchReason.Manual);
+    world.RunSequence();
+    Check(IsOff() && UsbDevices.List().All(d => d.DeviceId != Mouse), "the hub is off, and the mouse can't be seen");
+    return world;
+}
+
+void HubDeviceReturns()
+{
+    var world = OnDeskWithMouseHidden();
+    world.Plug(BedroomHub);
+    Check(!IsOff() && world.Engine.Active?.Name == "Bedroom", "Bedroom is in use and the hub is on");
+    world.Plug(CouchHubOtherPort);
+    Check(world.Engine.Active?.Name == "Bedroom", "the mouse coming back doesn't switch to Couch");
+
+    world.Unplug(Mouse);
+    world.Plug(Mouse);
+    Check(world.Engine.Active?.Name == "Couch", "plugging it in later does");
+}
+
+void HubCarriesHiddenDevice()
+{
+    var world = OnDeskWithMouseHidden();
+    world.Setup("Couch").TurnOffHubs.Add(new HubRef { DeviceId = CouchHub, Name = "Couch hub" });
+    world.Engine.Apply(world.Setup("Couch"), SwitchReason.Manual);
+    world.RunSequence();
+    Check(!IsOff() && world.Engine.Active?.Name == "Couch", "Couch needs the mouse on it, so the hub is on");
+}
+
+void HubRetriedAfterPermission()
+{
+    var world = OnCouchWithHubToTurnOff();
+    HubSwitch.Stuck = true;
+    world.Engine.Apply(world.Setup("Desk"), SwitchReason.Manual);
+    world.RunSequence();
+    HubSwitch.Stuck = false;
+    world.Engine.RetryHubs();
+    world.Queue.Advance(2000);
+    Check(IsOff(), "the hub is off without another switch");
+}
+
+void HubApprovalLength()
+{
+    var hubs = Enumerable.Range(1, 8).Select(i => new HubRef { DeviceId = $@"{CouchHub}&{i}", Name = new string('x', 60) });
+    int length = HubTaskScripts.ApprovalArguments(hubs, "S-1-5-21-1234567890-1234567890-1234567890-1001").Length;
+    Check(length < 32_000, $"8 hubs make {length} characters; Windows allows 32,767");
+}
+
+void HubLeftOnWithoutOtherInputs()
+{
+    var world = OnCouchWithHubToTurnOff();
+    HubSwitch.OtherInputs = false;
+    world.Engine.Apply(world.Setup("Desk"), SwitchReason.Manual);
+    world.RunSequence();
+    Check(!IsOff() && HubSwitch.Calls.Count == 0, "the hub was left alone");
+    Check(world.Popups.Count(p => p.Title == "Couch hub was left on") == 1, "the popup says so once");
+}
+
+void HubThatTriggersStaysOn()
+{
+    var world = OnCouchWithHubToTurnOff();
+    var desk = world.Setup("Desk");
+    desk.ManualOnly = false;
+    desk.Hubs.Add(new HubRef { DeviceId = CouchHub, Name = "Couch hub" });
+    world.Engine.Apply(desk, SwitchReason.Manual);
+    world.RunSequence();
+    Check(!IsOff(), "a hub the setup switches on stays on");
+
+    desk.Hubs[0] = new HubRef { DeviceId = Mouse, Name = "Mouse" };
+    HubSwitch.PluggedInto[Mouse] = CouchHub;
+    world.Plug(Mouse);
+    Check(!IsOff(), "so does a hub that carries the device the setup switches on");
+}
+
+void HubOffDoesNotSwitch()
+{
+    UsbDevices.Present.Add(new UsbDevice(CouchHub, "Couch hub"));
+    var world = new World();
+    var desk = world.Setup("Desk");
+    desk.TurnOffHubs.Add(new HubRef { DeviceId = CouchHub, Name = "Couch hub" });
+    world.Engine.Start();
+    world.RunSequence();
+    Check(world.Engine.Active?.Name == "Couch", "the plugged-in hub's setup starts");
+    world.Engine.Apply(desk, SwitchReason.Manual);
+    world.RunSequence();
+    Check(IsOff(), "the hub is off");
+    world.Plug(Mouse);
+    Check(world.Engine.Active?.Name == "Desk" && IsOff(), "another USB device changes neither the setup nor the hub");
+}
+
+void HubReplugStaysOn()
+{
+    var world = OnDeskWithHubOff();
+    world.Unplug(CouchHub);
+    world.Plug(CouchHub);
+    Check(!IsOff(), "the hub stays on after it was plugged back in");
+    world.Engine.SettingsChanged();
+    Check(!IsOff(), "editing setups doesn't turn it off");
+    world.Engine.Apply(world.Setup("Desk"), SwitchReason.Manual);
+    world.Queue.Advance(1000);
+    Check(!IsOff(), "the next switch leaves it on until it has succeeded");
+    world.RunSequence();
+    Check(IsOff(), "then turns it off");
+}
+
+void HubOffAgainAfterResume()
+{
+    var world = OnDeskWithHubOff();
+    world.Engine.Resumed();
+    UsbDevices.Unplug(CouchHub);
+    world.Queue.Advance(2000);
+    UsbDevices.Plug(CouchHub);
+    world.Queue.Advance(5000);
+    Check(IsOff(), "the hub is off again");
+}
+
+void HubOffAtStartupInPlace()
+{
+    UsbDevices.Present.Add(new UsbDevice(CouchHub, "Couch hub"));
+    var world = new World();
+    world.Setup("Couch").ManualOnly = true;
+    world.Setup("Desk").TurnOffHubs.Add(new HubRef { DeviceId = CouchHub, Name = "Couch hub" });
+    World.Screen("BenQ").Active = true;
+    World.Screen("BenQ").Hz = 144;
+    AudioDevices.Defaults[AudioFlow.Output] = "speakers";
+    world.Engine.Start();
+    world.RunSequence();
+    Check(DisplayConfig.Calls.Count == 0, "nothing switched");
+    Check(IsOff(), "the hub is off");
+}
+
+void HubLeftOffIsRestored()
+{
+    UsbDevices.Present.Add(new UsbDevice(CouchHub, "Couch hub"));
+    HubSwitch.TurnedOff.Add(CouchHub);
+    var world = new World();
+    SettingsManager.Current.ApplyOnStart = false;
+    world.Setup("Desk").TurnOffHubs.Add(new HubRef { DeviceId = CouchHub, Name = "Couch hub" });
+    world.Engine.Start();
+    world.RunSequence();
+    Check(!IsOff(), "the hub is on");
+}
+
+void HubLeftOffThenRemoved()
+{
+    UsbDevices.Present.Add(new UsbDevice(CouchHub, "Couch hub"));
+    HubSwitch.TurnedOff.Add(CouchHub);
+    var world = new World();
+    world.Setup("Couch").ManualOnly = true;
+    world.Setup("Desk").TurnOffHubs.Add(new HubRef { DeviceId = CouchHub, Name = "Couch hub" });
+    World.Screen("BenQ").Active = true;
+    World.Screen("BenQ").Hz = 144;
+    AudioDevices.Defaults[AudioFlow.Output] = "speakers";
+    world.Engine.Start();
+    world.RunSequence();
+    Check(IsOff() && HubSwitch.Calls.Count == 0, "the hub was already off, so nothing was done");
+    world.Setup("Desk").TurnOffHubs.Clear();
+    world.Engine.SettingsChanged();
+    Check(!IsOff(), "removing the hub turned it on");
+}
+
+void HubListEdited()
+{
+    var world = OnDeskWithHubOff();
+    var hubs = world.Setup("Desk").TurnOffHubs;
+    var hub = hubs[0];
+    hubs.Clear();
+    world.Engine.SettingsChanged();
+    Check(!IsOff(), "removing the hub turned it on");
+    hubs.Add(hub);
+    world.Engine.SettingsChanged();
+    Check(IsOff(), "adding it turned it off");
+}
+
+void HubOnWhenSetupDeleted()
+{
+    var world = OnDeskWithHubOff();
+    SettingsManager.Current.Setups.Remove(world.Setup("Desk"));
+    world.Engine.SettingsChanged();
+    Check(!IsOff(), "the hub is on");
+}
+
+void HubStuckIsReported()
+{
+    var world = OnCouchWithHubToTurnOff();
+    HubSwitch.Stuck = true;
+    world.Engine.Apply(world.Setup("Desk"), SwitchReason.Manual);
+    world.RunSequence();
+    world.Engine.SettingsChanged();
+    world.RunSequence();
+    Check(HubSwitch.Calls.Count == 3, "three tries");
+    Check(world.Popups.Count(p => p.Title == "Couldn't turn off Couch hub") == 1, "reported once");
+}
+
+void HubOnAtExit()
+{
+    var world = OnDeskWithHubOff();
+    world.Engine.Dispose();
+    Check(!IsOff(), "the hub is on");
+}
+
+void HubScriptIsSafe()
+{
+    const string Sid = "S-1-5-21-1-2-3-1001";
+    const string BadId = @"USB\VID_1A40&PID_0101\x';calc;'";
+    string script = HubTaskScripts.ApprovalScript([new HubRef { DeviceId = BadId, Name = "Hub ’;calc;‘ $(calc)" }, new HubRef { DeviceId = CouchHub, Name = "Couch hub" }], Sid);
+    Check(!script.Contains("calc"), "neither the name nor the id appears as text");
+    Check(new[] { BadId, CouchHub }.All(id => new[] { true, false }.All(off => script.Contains(HubTaskScripts.TaskPath(id, Sid, off).Split('\\')[^1]))), "one approval creates both tasks for every hub");
+    Check(script.Contains($"(A;;GRGXSD;;;{Sid})"), "the user may read, run and delete, not change");
+
+    bool refused = false;
+    try
+    {
+        HubTaskScripts.ApprovalScript([new HubRef { DeviceId = CouchHub, Name = "Hub" }], "S-1');calc");
+    }
+    catch (ArgumentException)
+    {
+        refused = true;
+    }
+
+    Check(refused, "a SID with anything else in it is refused");
+
+    var paths = new[]
+    {
+        HubTaskScripts.TaskPath(CouchHub, Sid, off: true),
+        HubTaskScripts.TaskPath(CouchHub, Sid, off: false),
+        HubTaskScripts.TaskPath(CouchHubOtherPort, Sid, off: true),
+        HubTaskScripts.TaskPath(CouchHub, Sid + "2", off: true),
+    };
+    Check(paths.Distinct().Count() == 4, "each action, port and user has its own task");
+    Check(paths[0] == HubTaskScripts.TaskPath(CouchHub.ToLowerInvariant(), Sid, off: true), "the id's case doesn't matter");
+}
+
+// ── Scenarios: the hub picker's list ──────────────────────────────────
+
+static UsbNode Hub(string id, params UsbNode[] children) => new(id, "Generic USB Hub", "") { IsHub = true, Children = children };
+static UsbNode Device(string id, string reported, UsbKinds kinds = UsbKinds.None) => new(id, "USB Composite Device", reported) { Kinds = kinds };
+
+void TreeListsDevicesByHub()
+{
+    var tree = new[]
+    {
+        Device("speakers", "Speakers", UsbKinds.Sound),
+        Hub("monitor", Device("cam", "Webcam", UsbKinds.Camera), Hub("inner", Device("receiver", "Receiver", UsbKinds.Keyboard | UsbKinds.Mouse))),
+        Hub("couch", Device(@"USB\VID_0000&PID_0002\5", ""), Device("headset", "Headset", UsbKinds.Sound)),
+    };
+    var hubs = UsbTree.Hubs(tree);
+    Check(string.Join(",", hubs.Select(h => $"{h.DeviceId}{h.Depth}")) == "monitor0,inner1,couch0", "a nested hub follows the one it is in");
+    Check(hubs[0].Devices.Single().Name == "Webcam", "a hub shows only its own devices");
+    Check(string.Join(",", hubs[0].AllDevices.Select(d => d.Name)) == "Webcam,Receiver", "but knows all that go off with it");
+    Check(hubs[2].Devices.Single().Name == "Headset", "a device Windows couldn't identify is left out");
+    Check(string.Join(",", UsbTree.Devices(tree).Select(d => d.DeviceId)) == "speakers,cam,receiver,headset", "single devices are found at any depth");
+}
+
+void TreeKnowsEmptyHubs()
+{
+    var hubs = UsbTree.Hubs([Hub("outer", Hub("empty"), Hub("full", Device("d", "Mouse"))), Hub("off") with { IsOff = true }]);
+    Check(string.Join(",", hubs.Where(h => h.IsEmpty).Select(h => h.DeviceId)) == "empty", "only the hub with nothing in it is empty");
+    Check(!UsbTree.Hubs([Hub("outer", Hub("off") with { IsOff = true })])[0].IsEmpty, "a hub that holds one that is off isn't empty");
+}
+
+void TreeLinesConnect()
+{
+    // Two hubs in the first, the first of them holding one more; then a hub on its own.
+    static string Draw(params int[] depths) => string.Join(" ", UsbTree.Positions(depths)
+        .Select(p => $"{p.Depth}{(p.HasChildren ? "v" : "")}{string.Concat(p.Continues.Select(c => c ? "|" : "."))}"));
+    Check(Draw(0, 1, 2, 1, 0) == "0v 1v| 2|. 1. 0", "lines pass items that have later siblings and end at the last one");
+    Check(Draw(2, 3, 0) == "0v 1. 0", "items whose parents aren't listed move up");
+
+    var positions = UsbTree.Positions([0, 1, 2, 1, 0]);
+    Check(string.Join(" ", Enumerable.Range(0, 5).Select(i => UsbTree.Parent(positions, i))) == "-1 0 1 0 -1", "each item knows which one it is under");
+}
+
+void TreeCleansNames()
+{
+    static HubDevice Shown(string reported, UsbKinds kinds) => UsbTree.Devices([Device("d", reported, kinds)])[0].Devices[0];
+    Check(Shown(" Keychron\tLink-KM\u202E\0 ", UsbKinds.None).Name == "Keychron Link-KM", "spaces are tidied and control and direction characters dropped");
+    Check(Shown(new string('x', 200), UsbKinds.None).Name.Length == 60, "a long name is cut");
+    Check(Shown("USB Device", UsbKinds.Mouse).Name == "", "a meaningless name gives way to what the device does");
+    Check(Shown("0001", UsbKinds.None).Name == "USB Composite Device", "with nothing else known, Windows' name is used");
+}
 
 // ── Scenarios: captured arrangements ───────────────────────────────────
 

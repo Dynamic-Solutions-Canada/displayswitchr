@@ -4,6 +4,7 @@ using HubDisplaySwitch.Controls;
 using WinUIAppKit.Localization;
 using HubDisplaySwitch.Models;
 using HubDisplaySwitch.Services;
+using HubDisplaySwitch.Services.HubControl;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
@@ -71,7 +72,9 @@ public sealed partial class SetupPage : Page
             BuildDisplays();
             MirrorSwitch.IsOn = _setup.Mirror;
             BuildAudio();
+            TurnOffHubs.Show(_setup);
             ShowShortcut();
+            _ = UpdateHubDevicesAsync(_setup);
         }
         finally { _initializing = false; }
     }
@@ -166,6 +169,7 @@ public sealed partial class SetupPage : Page
 
         SettingsManager.SaveSettings();
         MainWindow.Engine.SettingsChanged();
+        _ = HubPermissions.ReleaseUnusedAsync(_setup.ControlledHubs.ToList(), MainWindow.Engine.IsTurningOff);
         Logger.Info("Deleted setup {Name}", _setup.Name);
         SettingsWindow.GetCurrent()?.RebuildSetupItems(setups.FirstOrDefault()?.Id);
     }
@@ -244,6 +248,7 @@ public sealed partial class SetupPage : Page
         HubSection.Visibility = auto && !_setup.IsDefault ? Visibility.Visible : Visibility.Collapsed;
 
         var settings = SettingsManager.Current;
+        TurnOffHubs.Refresh();
         NoDefaultHint.Visibility = settings.HasHubSetups && settings.DefaultSetup == null ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -256,16 +261,10 @@ public sealed partial class SetupPage : Page
         foreach (var hub in _setup.Hubs.ToList())
         {
             bool connected = UsbDevices.IsPresent(present, hub.DeviceId, hub.ExactPort);
-            var model = UsbDevices.ModelPrefix(hub.DeviceId).Replace("USB\\", "").Replace("VID_", "VID ").Replace("&PID_", " · PID ");
-
-            var info = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            info.Children.Add(new TextBlock { Text = hub.Name, TextTrimming = TextTrimming.CharacterEllipsis });
-            info.Children.Add(new TextBlock
-            {
-                Text = $"{UiText.Get(connected ? "Connected" : "Not connected")}  ·  {model}",
-                Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
-                Foreground = (Brush)Application.Current.Resources[connected ? "SystemFillColorSuccessBrush" : "TextFillColorSecondaryBrush"],
-            });
+            var info = HubInfo.Create(
+                hub,
+                UiText.Get(connected ? "Connected" : "Not connected"),
+                connected ? "SystemFillColorSuccessBrush" : "TextFillColorSecondaryBrush");
 
             var exact = new CheckBox { Content = UiText.Get("This port only"), IsChecked = hub.ExactPort, MinWidth = 0, VerticalAlignment = VerticalAlignment.Center };
             ToolTipService.SetToolTip(exact, UiText.Get("Only match when plugged into this exact USB port. Needed if two setups use the same hub model."));
@@ -276,100 +275,73 @@ public sealed partial class SetupPage : Page
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(remove, UiText.Get("Remove"));
             remove.Click += (_, _) => { _setup.Hubs.Remove(hub); Save(); BuildHubs(); };
 
-            HubsPanel.Children.Add(Row(Glyphs.Usb, info, exact, remove));
+            HubsPanel.Children.Add(ListRow.Create(Glyphs.Usb, info, exact, remove));
         }
         if (_setup.Hubs.Count == 0)
         {
             HubsPanel.Children.Add(EmptyState.Create(UiText.Get("No hubs yet. Add one from the list, or detect it by unplugging it.")));
         }
 
-        // Adding or removing a hub can start or end hub switching, which the no-default hint follows.
+        // Adding or removing a hub can start or end hub switching, which the no-default hint follows, and decides
+        // which hubs the setup can turn off.
         ShowSwitching();
     }
 
-    /// <summary>A rounded row: icon, stretching content, then trailing controls.</summary>
-    private static Border Row(string glyph, FrameworkElement content, params FrameworkElement[] trailing)
+    private async void AddHub_Click(object sender, RoutedEventArgs e)
     {
-        var grid = new Grid { ColumnSpacing = 12 };
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        var icon = new FontIcon { Glyph = glyph, FontSize = 18, VerticalAlignment = VerticalAlignment.Center };
-        grid.Children.Add(icon);
-        Grid.SetColumn(content, 1);
-        grid.Children.Add(content);
-        for (int i = 0; i < trailing.Length; i++)
-        {
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            Grid.SetColumn(trailing[i], 2 + i);
-            grid.Children.Add(trailing[i]);
-        }
-        return new Border
-        {
-            Child = grid,
-            Padding = new Thickness(12, 8, 8, 8),
-            CornerRadius = new CornerRadius(6),
-            Background = (Brush)Application.Current.Resources["SubtleFillColorSecondaryBrush"],
-        };
-    }
-
-    private void AddHubMenu_Opening(object sender, object e)
-    {
-        AddHubMenu.Items.Clear();
-        List<UsbDevice> devices;
-        try { devices = UsbDevices.Recent(); } catch { devices = new(); }
-        var hubs = devices.Where(d => d.IsHub).OrderBy(d => d.Name).ToList();
-        var others = devices.Where(d => !d.IsHub).OrderBy(d => d.Name).ToList();
-
-        foreach (var d in hubs)
-        {
-            AddHubMenu.Items.Add(HubMenuItem(d));
-        }
-
+        // Kept, because the page can show another setup by the time the dialog closes.
+        var setup = _setup;
+        var hubs = await HubPickerDialog.ShowAsync(XamlRoot, hubsOnly: false, setup.Hubs.Select(h => h.DeviceId));
         if (hubs.Count == 0)
-        {
-            AddHubMenu.Items.Add(new MenuFlyoutItem { Text = UiText.Get("No USB hubs found"), IsEnabled = false });
-        }
-
-        if (others.Count > 0)
-        {
-            var sub = new MenuFlyoutSubItem { Text = UiText.Get("Other USB devices") };
-            foreach (var d in others)
-            {
-                sub.Items.Add(HubMenuItem(d));
-            }
-
-            AddHubMenu.Items.Add(new MenuFlyoutSeparator());
-            AddHubMenu.Items.Add(sub);
-        }
-    }
-
-    private MenuFlyoutItem HubMenuItem(UsbDevice d)
-    {
-        var item = new MenuFlyoutItem { Text = d.ToString() };
-        item.Click += (_, _) => AddHub(d);
-        return item;
-    }
-
-    private void AddHub(UsbDevice d)
-    {
-        if (_setup.Hubs.Any(h => h.DeviceId.Equals(d.DeviceId, StringComparison.OrdinalIgnoreCase)))
         {
             return;
         }
-        // If another setup already uses this hub model, match by exact port so they can be told apart.
-        bool sameModelElsewhere = SettingsManager.Current.Setups.Where(s => s.UsesHubs).SelectMany(s => s.Hubs)
-            .Any(h => UsbDevices.ModelPrefix(h.DeviceId).Equals(d.ModelPrefix, StringComparison.OrdinalIgnoreCase));
-        _setup.Hubs.Add(new HubRef { DeviceId = d.DeviceId, Name = d.Name, ExactPort = sameModelElsewhere });
+
+        // If another setup already uses the same hub model, match by exact port so they can be told apart.
+        var modelsElsewhere = SettingsManager.Current.Setups
+            .Where(s => s.UsesHubs && s != setup)
+            .SelectMany(s => s.Hubs)
+            .Select(h => UsbDevices.ModelPrefix(h.DeviceId))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var hub in hubs)
+        {
+            hub.ExactPort = modelsElsewhere.Contains(UsbDevices.ModelPrefix(hub.DeviceId));
+            setup.Hubs.Add(hub);
+        }
+
         Save();
         BuildHubs();
     }
 
-    private async void DetectHub_Click(object sender, RoutedEventArgs e)
+    /// <summary>Note what is plugged into the setup's hubs now, for the lists here and for when a hub is off or unplugged.</summary>
+    private async Task UpdateHubDevicesAsync(Setup setup)
     {
-        var device = await DetectHubDialog.ShowAsync(XamlRoot);
-        if (device != null)
+        try
         {
-            AddHub(device);
+            var hubs = UsbTree.Hubs(await Task.Run(UsbTreeReader.Read));
+            bool changed = false;
+            foreach (var saved in setup.Hubs.Concat(setup.ControlledHubs).ToList())
+            {
+                var devices = hubs.FirstOrDefault(h => h.DeviceId.Equals(saved.DeviceId, StringComparison.OrdinalIgnoreCase))?.AllDevices;
+                if (devices is { Count: > 0 } && !devices.SequenceEqual(saved.Devices ?? []))
+                {
+                    saved.Devices = devices.ToList();
+                    changed = true;
+                }
+            }
+
+            if (changed)
+            {
+                SettingsManager.SaveSettings();
+                if (setup == _setup)
+                {
+                    BuildHubs();
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.Warn(ex, "Couldn't read what is plugged into the hubs");
         }
     }
 

@@ -1,5 +1,6 @@
 using HubDisplaySwitch.Classes.Settings;
 using HubDisplaySwitch.Services;
+using HubDisplaySwitch.Services.HubControl;
 using HubDisplaySwitch.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -165,8 +166,10 @@ public sealed partial class GeneralPage : Page
     /// </summary>
     private static Task ResetSettingsAsync()
     {
+        var controlledHubs = SettingsManager.Current.Setups.SelectMany(s => s.ControlledHubs).ToList();
         SettingsManager.Reset();
         MainWindow.Engine.SettingsChanged();
+        _ = HubPermissions.ReleaseUnusedAsync(controlledHubs, MainWindow.Engine.IsTurningOff);
         return Task.CompletedTask;
     }
 

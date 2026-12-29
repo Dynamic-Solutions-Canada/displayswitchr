@@ -1,7 +1,8 @@
-using WinUIAppKit.Localization;
+using HubDisplaySwitch.Classes;
 using HubDisplaySwitch.Services;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using WinUIAppKit.Localization;
 
 namespace HubDisplaySwitch.Pages;
 
@@ -11,7 +12,11 @@ namespace HubDisplaySwitch.Pages;
 /// </summary>
 internal static class DetectHubDialog
 {
-    public static async Task<UsbDevice?> ShowAsync(XamlRoot root)
+    /// <summary>Ask the user to unplug the hub.</summary>
+    /// <param name="root">Where to show the dialog.</param>
+    /// <param name="hubsOnly">True to ignore single devices that disappear.</param>
+    /// <returns>The hub or device chosen, with what was in it before it was unplugged; null when cancelled.</returns>
+    public static async Task<UsbChoice?> ShowAsync(XamlRoot root, bool hubsOnly)
     {
         var info = new TextBlock { Text = UiText.Get("Unplug the USB hub now…"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12) };
         var list = new ListView { SelectionMode = ListViewSelectionMode.Single, MinHeight = 120, MaxHeight = 240 };
@@ -31,9 +36,9 @@ internal static class DetectHubDialog
         };
         list.SelectionChanged += (_, _) => dialog.IsPrimaryButtonEnabled = list.SelectedItem != null;
 
-        var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        var removed = new List<UsbDevice>();
-        HashSet<string>? baseline = null;
+        // Hubs and their devices as last seen plugged in, and those that have disappeared since the dialog opened.
+        var seen = new Dictionary<string, UsbChoice>(StringComparer.OrdinalIgnoreCase);
+        var removed = new List<UsbChoice>();
         bool busy = false;
 
         var timer = dialog.DispatcherQueue.CreateTimer();
@@ -48,42 +53,44 @@ internal static class DetectHubDialog
             busy = true;
             try
             {
-                var now = await Task.Run(UsbDevices.List);
-                var ids = now.Select(d => d.DeviceId).ToHashSet(StringComparer.OrdinalIgnoreCase);
-                if (baseline != null)
+                var now = (await Task.Run(() => Present(hubsOnly))).ToDictionary(c => c.DeviceId, StringComparer.OrdinalIgnoreCase);
+                var gone = seen.Values
+                    .Where(c => !now.ContainsKey(c.DeviceId) && removed.All(r => r.DeviceId != c.DeviceId))
+                    .ToList();
+                removed.AddRange(gone);
+
+                foreach (var choice in now.Values)
                 {
-                    foreach (var gone in baseline.Where(id => !ids.Contains(id)))
+                    seen[choice.DeviceId] = choice;
+                }
+
+                if (gone.Count > 0)
+                {
+                    list.Items.Clear();
+                    var ordered = removed.OrderByDescending(r => r.IsHub).ToList();   // otherwise as in the tree
+                    foreach (var (choice, position) in ordered.Zip(UsbTree.Positions(ordered.Select(c => c.Depth).ToList())))
                     {
-                        if (removed.All(r => r.DeviceId != gone))
-                        {
-                            removed.Add(new UsbDevice(gone, names.TryGetValue(gone, out var n) ? n : gone));
-                        }
+                        list.Items.Add(UsbChoiceItem.Create(choice, position));
                     }
-                }
 
-                foreach (var d in now)
-                {
-                    names[d.DeviceId] = d.Name;
-                }
-
-                baseline = ids;
-
-                if (removed.Count > 0 && list.Items.Count != removed.Count)
-                {
-                    var ordered = removed.OrderByDescending(r => r.IsHub).ToList();
-                    list.ItemsSource = ordered;
                     list.SelectedIndex = 0;
                     info.Text = UiText.Format("Got it. These devices disappeared, with the hub selected. Plug it back in, then choose \"{{button}}\".",
                         ("button", UiText.Get("Use this device")));
                 }
             }
-            catch { /* WMI hiccup; try again next tick */ }
+            catch { /* Windows couldn't list the devices; try again next tick */ }
             finally { busy = false; }
         };
         timer.Start();
 
         var result = await dialog.ShowAsync();
         timer.Stop();
-        return result == ContentDialogResult.Primary ? list.SelectedItem as UsbDevice : null;
+        return result == ContentDialogResult.Primary ? (list.SelectedItem as ListViewItem)?.Tag as UsbChoice : null;
+    }
+
+    static List<UsbChoice> Present(bool hubsOnly)
+    {
+        var tree = UsbTreeReader.Read();
+        return hubsOnly ? UsbTree.Hubs(tree) : UsbTree.Hubs(tree).Concat(UsbTree.Devices(tree)).ToList();
     }
 }

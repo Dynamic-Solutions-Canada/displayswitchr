@@ -128,6 +128,8 @@ public partial class UserSettings : ObservableObject
         foreach (var s in Setups)
         {
             s.Hubs ??= new();
+            s.TurnOffHubs ??= new();
+            s.OnlyOnHubs ??= new();
             s.Displays ??= new();
             // Older builds kept refresh preferences per display globally; carry them into each setup.
             foreach (var d in s.Displays)

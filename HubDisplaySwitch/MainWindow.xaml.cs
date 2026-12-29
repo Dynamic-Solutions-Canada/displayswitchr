@@ -102,6 +102,8 @@ public sealed partial class MainWindow : Window
         // switch made while the PC was locked.
         SystemEvents.SessionSwitch += OnSessionSwitch;
 
+        SystemEvents.PowerModeChanged += OnPowerModeChanged;
+
         AppTheme.Changed += UpdateTrayIcon;
         UiText.Changed += () => { UpdateTrayIcon(); _switcher.Refresh(); };
         // The shared "Our other apps" page has its own strings; point it at our language choice.
@@ -115,7 +117,8 @@ public sealed partial class MainWindow : Window
         _host.AddExitStep("stop the Home Assistant connection", HomeAssistant.Dispose);
         _host.AddExitStep("release the keyboard shortcuts", Shortcuts.Dispose);
         _host.AddExitStep("stop watching session locks", () => SystemEvents.SessionSwitch -= OnSessionSwitch);
-        _host.AddExitStep("stop the switch engine", Engine.Dispose);
+        _host.AddExitStep("stop watching for wake-ups", () => SystemEvents.PowerModeChanged -= OnPowerModeChanged);
+        _host.AddExitStep("stop the switch engine and turn USB hubs back on", Engine.Dispose);
         _host.AddExitStep("remove the tray icon", _tray.Dispose);
 
         if (SettingsManager.IsFirstRun && SettingsManager.Current.Startup)
@@ -177,6 +180,15 @@ public sealed partial class MainWindow : Window
             default:
                 Logger.Info("Session change: {Reason}", e.Reason);
                 break;
+        }
+    }
+
+    /// <summary>Tells the engine when the PC wakes up. Raised on a SystemEvents thread.</summary>
+    private void OnPowerModeChanged(object? sender, PowerModeChangedEventArgs e)
+    {
+        if (e.Mode == PowerModes.Resume)
+        {
+            DispatcherQueue.TryEnqueue(Engine.Resumed);
         }
     }
 

@@ -144,7 +144,9 @@ namespace HubDisplaySwitch.Services
                 throw new InvalidOperationException("WMI query failed (stand-in)");
             }
 
-            return new List<UsbDevice>(Present);
+            // What is on a hub that is off, or that is missing, can't be seen.
+            return Present.Where(d => !HubControl.HubSwitch.PluggedInto.TryGetValue(d.DeviceId, out var hub)
+                                      || HubControl.HubSwitch.State(hub) == HubControl.HubState.On).ToList();
         }
 
         /// <summary>The real one may return a remembered list; the stand-in always reads the present devices.</summary>
@@ -158,6 +160,7 @@ namespace HubDisplaySwitch.Services
         public static void Plug(string deviceId, string name = "USB hub")
         {
             Present.Add(new UsbDevice(deviceId, name));
+            HubControl.HubSwitch.TurnedOff.Remove(deviceId);   // a hub that is plugged in comes up on
             _instance?.Changed?.Invoke();
         }
 
@@ -452,6 +455,66 @@ namespace HubDisplaySwitch.Services
     }
 }
 
+namespace HubDisplaySwitch.Services.HubControl
+{
+    /// <summary>
+    /// Turning hubs off and on: at once, unless a scenario makes it fail. A hub that is off stays in
+    /// <see cref="UsbDevices.Present"/>, as a real one stays in Windows' device list.
+    /// </summary>
+    public static class HubSwitch
+    {
+        public static HashSet<string> TurnedOff { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>Every request, as "off:id" or "on:id".</summary>
+        public static List<string> Calls { get; } = new();
+
+        /// <summary>When set, requests are recorded but the hub stays as it is.</summary>
+        public static bool Stuck { get; set; }
+
+        /// <summary>Hubs that Windows says don't work.</summary>
+        public static HashSet<string> Broken { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>Whether a keyboard and mouse would remain with the hubs off.</summary>
+        public static bool OtherInputs { get; set; } = true;
+
+        /// <summary>Device id to the hub it is plugged into.</summary>
+        public static Dictionary<string, string> PluggedInto { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        public static HubState State(string deviceId) =>
+            !UsbDevices.Present.Any(d => d.DeviceId.Equals(deviceId, StringComparison.OrdinalIgnoreCase)) ? HubState.Absent
+            : Broken.Contains(deviceId) ? HubState.Unavailable
+            : TurnedOff.Contains(deviceId) ? HubState.Off
+            : HubState.On;
+
+        public static Task Set(string deviceId, bool off)
+        {
+            Calls.Add((off ? "off:" : "on:") + deviceId);
+            if (!Stuck)
+            {
+                _ = off ? TurnedOff.Add(deviceId) : TurnedOff.Remove(deviceId);
+            }
+
+            return Task.CompletedTask;
+        }
+
+        public static bool OtherInputsRemain(IReadOnlyCollection<string> hubIds) => OtherInputs;
+
+        public static bool IsUnder(string deviceId, string hubId) =>
+            deviceId.Equals(hubId, StringComparison.OrdinalIgnoreCase)
+            || (PluggedInto.TryGetValue(deviceId, out var parent) && parent.Equals(hubId, StringComparison.OrdinalIgnoreCase));
+
+        internal static void Reset()
+        {
+            TurnedOff.Clear();
+            Calls.Clear();
+            Broken.Clear();
+            Stuck = false;
+            OtherInputs = true;
+            PluggedInto.Clear();
+        }
+    }
+}
+
 namespace HubDisplaySwitch.ViewModels
 {
     using HubDisplaySwitch.Models;
@@ -545,6 +608,7 @@ namespace HubDisplaySwitch.Policy.Tests
         public static void Reset()
         {
             UsbDevices.Reset();
+            Services.HubControl.HubSwitch.Reset();
             DisplayConfig.Reset();
             AudioDevices.Reset();
             SettingsManager.Reset();

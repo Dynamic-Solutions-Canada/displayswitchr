@@ -9,6 +9,11 @@
        on Linux without Windows. -->
   <ItemGroup>
     <Compile Include="../../HubDisplaySwitch/Services/SwitchEngine.cs" Link="Linked/SwitchEngine.cs" />
+    <Compile Include="../../HubDisplaySwitch/Services/HubControl/HubKeeper.cs" Link="Linked/HubKeeper.cs" />
+    <Compile Include="../../HubDisplaySwitch/Services/HubControl/HiddenDevices.cs" Link="Linked/HiddenDevices.cs" />
+    <Compile Include="../../HubDisplaySwitch/Services/HubControl/HubState.cs" Link="Linked/HubState.cs" />
+    <Compile Include="../../HubDisplaySwitch/Services/HubControl/HubTaskScripts.cs" Link="Linked/HubTaskScripts.cs" />
+    <Compile Include="../../HubDisplaySwitch/Services/UsbTree.cs" Link="Linked/UsbTree.cs" />
     <Compile Include="../../HubDisplaySwitch/Services/UsbDevice.cs" Link="Linked/UsbDevice.cs" />
     <Compile Include="../../HubDisplaySwitch/Models/Setup.cs" Link="Linked/Setup.cs" />
     <Compile Include="../../external/winui-app-kit/WinUIAppKit/Shortcuts/Shortcut.cs" Link="Linked/Shortcut.cs" />

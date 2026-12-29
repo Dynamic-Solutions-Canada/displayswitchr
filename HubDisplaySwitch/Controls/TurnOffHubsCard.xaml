@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="HubDisplaySwitch.Controls.TurnOffHubsCard"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:l10n="using:WinUIAppKit.Localization">
+    <Border Style="{StaticResource CardBorderStyle}">
+        <StackPanel Spacing="6">
+            <TextBlock l10n:Localize.Text="Keep people from using the keyboard and mouse on a hub you're not at: turn it off while this setup is in use, or keep it on only for this setup. Every hub comes back on when you exit the app or restart the PC."
+                       Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+            <StackPanel x:Name="HubsPanel" AutomationProperties.AutomationId="TurnOffHubsList" Spacing="6" Margin="0,6,0,0" />
+            <TextBlock x:Name="ProblemNote" AutomationProperties.LiveSetting="Polite" Visibility="Collapsed"
+                       Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource SystemFillColorCautionBrush}" TextWrapping="Wrap" />
+            <Button x:Name="AddButton" AutomationProperties.AutomationId="AddTurnOffHub" l10n:Localize.Name="Add hubs…" Click="Add_Click">
+                <StackPanel Style="{StaticResource IconLabelStyle}">
+                    <FontIcon Glyph="&#xE710;" Style="{StaticResource ButtonGlyphStyle}" />
+                    <TextBlock l10n:Localize.Text="Add hubs…" />
+                </StackPanel>
+            </Button>
+        </StackPanel>
+    </Border>
+</UserControl>
